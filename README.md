@@ -81,6 +81,23 @@ python -m hybridrsi optimize examples/hybridinfer-ascend.json
 
 该计划评估 HybridInfer 的小型本地模型。完整 TPOT41 模型、真实权重、多卡通信与生产负载需要独立证据。主机调度和分块传输会影响 TPOT，分块均摊值不代表逐 token 尾延迟。
 
+### 复测逐 token 图重放和批次 KV 复用
+
+从仓库根目录调用 [计划生成器](examples/decode_plans.py)。生成过程不使用设备，目标目录须为新路径。生成的 JSON 包含运行机器的本地路径，请留在工作区。可指定 `--length 524288` 单独复现一档长度。默认矩阵为 6 档长度和 1、2、4、8 四档批量。AgentX 路径指向 HybridInfer 提取的统计文件。
+
+```console
+python examples/decode_plans.py ../HybridInfer .hybridrsi/repeat --device npu:0
+python examples/decode_plans.py ../HybridInfer .hybridrsi/chinese --case chinese
+python examples/decode_plans.py ../HybridInfer .hybridrsi/agentx --case agentx --agentx ../upstream/AgentX/cases.json
+```
+
+确认已获得设备使用权，审查计划和代码，再按顺序运行。两个阶段分别比较普通执行与图重放、图重放与增加批次 KV 复用的图重放。每个阶段独立测量基线，固定 4 对进程，每进程预热 1 次并计时 3 次。逐次检查输出、命中与计时范围，拒绝没有实际重放的图。若要分卡执行，应为每个设备生成单独的输出目录和计划，按各自的基线比较。
+
+```console
+python -m hybridrsi optimize .hybridrsi/repeat/stage-0.json
+python -m hybridrsi optimize .hybridrsi/repeat/stage-1.json
+```
+
 ## 持续优化与验收
 
 `optimization.json` 保存场景、门槛、基线和候选集。`cmd` 为参数列表，替换 `{python}` 和 `{output}`。`cwd` 相对计划目录，`env` 为环境覆盖，`sources` 可覆盖源码指纹的 glob 列表。默认包含普通目录下的 Python、Ascend C、C++ 和头文件。请单独记录权重、驱动、编译参数、固件和拓扑版本。敏感值通过进程环境传递，实验目录会存储完整计划与日志。
