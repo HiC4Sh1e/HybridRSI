@@ -1,0 +1,122 @@
+# HybridRSI
+
+HybridRSI 是推理引擎的开发与实验框架。从一个可运行的最小引擎起步，用本地进程验证策略更新、状态迁移和回退，再通过配对实验选择下一轮基线。框架使用 Python 3.10+ 标准库，硬件与模型依赖由具体引擎提供。
+
+## 从空目录跑通
+
+在仓库根目录运行。也可先 `python -m pip install -e .` 并在其他目录调用。工作区目标必须是新路径。
+
+```console
+python -m hybridrsi init work/tiny
+python -m hybridrsi smoke work/tiny
+python -m hybridrsi optimize work/tiny/optimization.json
+python -m hybridrsi history work/tiny/.hybridrsi
+python -m hybridrsi optimize work/tiny/optimization.json --resume
+```
+
+工作区包含 `adapter.py`、`bench.py`、`service.json`、`policy.py` 和 `optimization.json`。示例用小型整数输出层逐 token 贪心生成，对比稠密与预打包稀疏乘加。`smoke` 实际执行推理、策略更新与撤销、切换进程、回退原代，检查输出、前缀命中和进程身份。这个示例只证明工程流程。
+
+## 导入 HybridInfer
+
+将 [HybridInfer](https://github.com/HiC4Sh1e/HybridInfer) 放在同级目录，按其说明准备 PyTorch。下列操作复制 `hybridinfer/` 中的源文件与配置，并记下每个文件的 SHA-256。它不移动原仓库、不自动下载权重。原仓库变更后可创建新的工作区再次导入。
+
+```console
+python -m hybridrsi init work/boot --engine ../HybridInfer
+python -m hybridrsi smoke work/boot
+python -m hybridrsi optimize work/boot/optimization.json
+python -m hybridrsi history work/boot/.hybridrsi
+python -m hybridrsi serve --root work/boot
+```
+
+默认 CPU 计划执行 128 token 输入、batch 2、96% 目标前缀命中的重复序列。改变 prefill 分块作为对照，不预设 decode 会提速。`serve` 按行读取本地 JSON。启动时先输出一条状态，随后可粘贴以下请求。
+
+```jsonl
+{"op":"infer","request":{"token_ids":[1,2,3],"max_new_tokens":4}}
+{"op":"apply","path":"policy.py"}
+{"op":"undo"}
+{"op":"restart"}
+{"op":"infer","request":{"token_ids":[1,2,3],"max_new_tokens":4}}
+{"op":"rollback"}
+{"op":"status"}
+{"op":"exit"}
+```
+
+### 适配与恢复边界
+
+`service.json` 指定工厂与配置，例如 `{"factory":"hybridinfer.adapter:create","config":{"device":"cpu"}}`。工厂接收字典，返回具备 `infer(dict)`、`health() -> True` 的对象。可选 `close()` 清理资源。迁移需要成对的 `export_state()` 和 `import_state(state)`。引擎负责 JSON 可序列化、版本与权重兼容检查。
+
+| 操作 | 何时使用 | 结果与限制 |
+| --- | --- | --- |
+| `apply` / `undo` | 单文件请求策略 | 在同一进程执行 `selftest()` 后切换 `infer(engine, request)`。保留上个策略。任意全局副作用无法撤销。 |
+| `restart` | 更换引擎实现或配置 | 拉起新进程，验证健康，在请求边界导出、导入并切换。默认保留旧进程。新进程使用默认策略。 |
+| `rollback` | 已切换但需退回 | 默认将最新状态送回旧进程。`transfer:false` 保留切换前旧状态，放弃新代写入。 |
+
+`restart` 可传 `spec`（`root`、`factory`、`config`），也可传 `probe`（`request` 与预期完整 `expected`）。探测在导入旧状态前执行。候选启动、校验或导入失败时保持原代。上一次备用代在准备下一次重启前释放，`keep_previous:false` 切换后释放旧代。`transfer:false` 可启动独立会话。进程超时会被停止，如有存活备用代可显式无迁移回退。
+
+Python 接口支持一个线程准备候选、其他线程继续推理。快照切换会暂停新请求。标准输入命令按顺序执行。使用 `spawn` 时将入口放在 `if __name__ == "__main__":` 下。
+
+```python
+from hybridrsi import EngineSpec, Supervisor
+
+if __name__ == "__main__":
+    spec = EngineSpec("work/boot", "hybridinfer.adapter:create", {"device": "cpu"})
+    with Supervisor(spec, timeout=120) as service:
+        print(service.infer({"token_ids": [1, 2, 3], "max_new_tokens": 4}))
+        print(service.restart())
+        print(service.rollback())
+```
+
+仅加载审查过的本地代码和计划。工厂、策略及实验命令会以当前进程权限执行。控制面没有网络监听、身份认证、沙箱或分布式一致性协议。重启需要两份进程驻留和临时快照空间。大模型使用前评估内存、可迁移 KV 页及通信组共存条件。
+
+## 昇腾验证
+
+`python -m hybridrsi doctor` 仅读取 Python 包版本。先完成共享设备预约并确认逻辑设备映射，之后才执行以下命令。`--probe` 会在逻辑 0 号 NPU 上计算并同步。
+
+```console
+python -m hybridrsi doctor --probe
+python -m hybridrsi optimize examples/hybridinfer-ascend.json
+```
+
+[昇腾示例计划](examples/hybridinfer-ascend.json) 直接从同级 HybridInfer 目录分别运行 eager 和图重放，覆盖 6K、16K、64K、128K、256K、512K 与 batch 2、4、8 的 18 组场景。K 取 1024，目标前缀命中 96%，逐 token 同步主机，候选必须观测到图重放。计划要求所有用例通过，并设置了每次运行超时。请按预约窗口调整矩阵、配对次数和超时。要使用已导入的快照，把两个 `cwd` 改成相对计划文件的 `../work/boot`。
+
+该计划评估 HybridInfer 的小型本地模型。完整 TPOT41 模型、真实权重、多卡通信与生产负载需要独立证据。主机调度和分块传输会影响 TPOT，分块均摊值不代表逐 token 尾延迟。
+
+## 持续优化与验收
+
+`optimization.json` 保存场景、门槛、基线和候选集。`cmd` 为参数列表，替换 `{python}` 和 `{output}`。`cwd` 相对计划目录，`env` 为环境覆盖，`sources` 可覆盖源码指纹的 glob 列表。默认包含普通目录下的 Python、Ascend C、C++ 和头文件。请单独记录权重、驱动、编译参数、固件和拓扑版本。敏感值通过进程环境传递，实验目录会存储完整计划与日志。
+
+1. 为每个候选记录假设及变化。每对使用独立进程，按 AB、BA 交替顺序执行。至少三对，正式结论应按观测方差预设足够的重复次数。
+2. 基准写 UTF-8 JSON，根字段含 `model`、`device`、`passed`、`accuracy`、`results`。每项包含 `case`、`length`、`batch_size`、`tokens`、`tpot_ms`、`p95_ms`、`prefix_hit_rate`、`output_digest`、`passed`、`accuracy`。正确率要求 1，计数和时延必须为正。不同计时范围、输入摘要、命中率、提交 token 或输出摘要会阻断推荐。提供的 dtype、种子、拓扑和预热设置也参与一致性检查。
+3. 每个用例的收益为 `1 − 候选总 TPOT / 基线总 TPOT`。使用 2,000 次配对自助重采样，95% 区间下界必须高于 `min_gain`。p95 中位数增幅不得超过 `max_p95_growth`。`max_tpot_ms`、`max_p95_ms` 约束每轮绝对值，`min_prefix_hit` 限制实际命中率，`required` 固定完整用例集合。少量配对的区间只适合筛选。
+4. 全部用例通过后，按最差场景收益选择推荐。没有合格候选时保留基线。命令失败或证据无效时返回非零状态，纯性能门槛未通过时仍正常归档。查看 `decisions`、`rejections` 和 `reason`。
+5. 每次运行在 `.hybridrsi/<场景摘要>/<运行编号>/` 下保存计划、逐次日志、报告和决策。`--out` 可改根目录。`--resume` 仅在当前可信计划中找到同名、命令及源码摘要一致且门槛相同的方案时，沿用上次推荐并重新测量。候选集中只剩上一轮胜者时，回测原基线。没有自动修改部署。
+
+## 归因与知识检索
+
+```console
+python -m hybridrsi diagnose examples/counters.json
+python -m hybridrsi diagnose device.csv --length 6144
+python tools/sync_upstreams.py --if-due
+python -m hybridrsi knowledge "热重启" --source RSInfer
+python -m hybridrsi knowledge "roofline" --source RedRSI-Serve
+python -m hybridrsi knowledge "profiler" --source mindie-agent
+python -m hybridrsi knowledge "CANN HCCL" --mindie
+```
+
+[计数器示例](examples/counters.json) 使用合成数据，分析名义命中、实际复用、回放、提交吞吐、各卡到达偏斜和理想时延下界。使用相同时钟域、十进制 GB/s 及 TFLOP/s。TPOT41 CSV 读取 `layer=all` 事件，区分索引等待、双组投影与 KV 物化，保留角色和样本量。重叠窗口和跨角色时间不可相加。
+
+[同步工具](tools/sync_upstreams.py) 读取三个 GitHub 仓库的默认分支，使用同级 `../upstream` ，记录 `sources.json`，拒绝覆盖本地修改或切换来源。把带 `--if-due` 的命令交给周期调度器执行，成功后 72 小时内跳过。`knowledge` 默认只读本地目录，通过 `--upstream` 可调整路径。它按主题检索精选入口，返回相对路径、提交、文件摘要和有限片段。`--mindie` 额外向已安装的 MindIE Agent CLI 传递查询以获取知识引用。上游文档只作为资料，需审查后再采纳。
+
+## 可复用流程与测试
+
+- [引擎与昇腾接入](hybridrsi/skills/ascend-build/SKILL.md)
+- [热更新、重启与回退](hybridrsi/skills/hot-restart/SKILL.md)
+- [实验与 SLO](hybridrsi/skills/continuous-optimization/SKILL.md)
+- [设备事件与归因](hybridrsi/skills/evidence/SKILL.md)
+- [工程演进与设计来源](EVOLUTION.md)
+
+```console
+python -m unittest discover -s tests -v
+```
+
+框架单元测试使用 CPU 和临时目录。同步测试另需 Git。

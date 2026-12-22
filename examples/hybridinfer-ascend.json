@@ -1,0 +1,37 @@
+{
+  "scenario": {
+    "model": "LocalDecoder",
+    "device": "npu:0",
+    "lengths_k": [6, 16, 64, 128, 256, 512],
+    "batches": [2, 4, 8],
+    "case": "repeat",
+    "prefix_hit_rate": 0.96
+  },
+  "pairs": 4,
+  "timeout_s": 3600,
+  "gates": {
+    "required": [
+      ["repeat",6144,2], ["repeat",6144,4], ["repeat",6144,8],
+      ["repeat",16384,2], ["repeat",16384,4], ["repeat",16384,8],
+      ["repeat",65536,2], ["repeat",65536,4], ["repeat",65536,8],
+      ["repeat",131072,2], ["repeat",131072,4], ["repeat",131072,8],
+      ["repeat",262144,2], ["repeat",262144,4], ["repeat",262144,8],
+      ["repeat",524288,2], ["repeat",524288,4], ["repeat",524288,8]
+    ],
+    "min_gain": 0,
+    "max_p95_growth": 0.05,
+    "min_prefix_hit": 0.95
+  },
+  "baseline": {
+    "name": "eager",
+    "cwd": "../../HybridInfer",
+    "cmd": ["{python}","-m","hybridinfer.bench","--device","npu:0","--lengths","6k,16k,64k,128k,256k,512k","--batches","2,4,8","--prefix-hit-rate","0.96","--decode-block","1","--output","{output}"]
+  },
+  "candidates": [{
+    "name": "graph",
+    "hypothesis": "图重放减少解码调度耗时",
+    "cwd": "../../HybridInfer",
+    "cmd": ["{python}","-m","hybridinfer.bench","--device","npu:0","--lengths","6k,16k,64k,128k,256k,512k","--batches","2,4,8","--prefix-hit-rate","0.96","--decode-block","1","--output","{output}","--graph"],
+    "require_graph": true
+  }]
+}

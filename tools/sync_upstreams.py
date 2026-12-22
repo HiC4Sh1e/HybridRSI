@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from urllib.request import getproxies, proxy_bypass
 
 SOURCES = {
     "RSInfer": "https://github.com/open-agent-infra/RSInfer.git",
@@ -17,10 +19,21 @@ SOURCES = {
 }
 
 
-def git(cwd: Path, *args: str) -> str:
+@lru_cache(maxsize=1)
+def git_environment() -> dict[str, str]:
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+    # Git for Windows can miss the desktop proxy in scheduled sessions.
+    # Keep the system setting local to Git, respecting explicit overrides.
+    if os.name == "nt" and not any(k in env for k in ("HTTPS_PROXY", "ALL_PROXY")):
+        proxy = getproxies().get("https")
+        if proxy and not proxy_bypass("github.com"):
+            env["HTTPS_PROXY"] = proxy
+    return env
+
+
+def git(cwd: Path, *args: str) -> str:
     cmd = ["git", "-c", "core.hooksPath=" + os.devnull, "-c", "submodule.recurse=false", *args]
-    result = subprocess.run(cmd, cwd=cwd, env=env, timeout=300, capture_output=True,
+    result = subprocess.run(cmd, cwd=cwd, env=git_environment(), timeout=300, capture_output=True,
                             text=True, encoding="utf8", errors="replace")
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or f"git {args[0]} failed")

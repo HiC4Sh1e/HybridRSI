@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hybridrsi"
+version = "0.1.0"
+description = "Build, hot restart and evaluate Ascend inference engines"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+hybridrsi = "hybridrsi.cli:main"
+
+[tool.setuptools]
+packages = ["hybridrsi"]
+
+[tool.setuptools.package-data]
+hybridrsi = ["templates/*.tpl", "skills/*/SKILL.md"]

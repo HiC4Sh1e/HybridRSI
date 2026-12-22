@@ -1,0 +1,110 @@
+"""HybridRSI command line."""
+import argparse
+import importlib.metadata
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from .experiment import optimize
+from .runtime import serve
+from .scaffold import create_workspace, service_spec, smoke
+
+
+def _doctor(probe):
+    packages = {}
+    for package in ("torch", "torch-npu"):
+        try:
+            packages[package] = importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            packages[package] = None
+    info = {"python": sys.version.split()[0], "packages": packages, "probed": probe}
+    if probe:
+        import torch
+        import torch_npu  # noqa: F401
+        info["npu_count"] = torch.npu.device_count()
+        if not torch.npu.is_available() or not info["npu_count"]:
+            raise RuntimeError("Ascend NPU unavailable")
+        x = torch.ones(2, device="npu:0")
+        if (x + x).tolist() != [2, 2]:
+            raise RuntimeError("NPU addition check failed")
+        torch.npu.synchronize()
+        info["name"] = torch.npu.get_device_name(0)
+    return info
+
+
+def _parser():
+    parser = argparse.ArgumentParser(description="HybridRSI local engine development")
+    sub = parser.add_subparsers(dest="action", required=True)
+    p = sub.add_parser("init", help="create a new engine workspace")
+    p.add_argument("path", type=Path)
+    p.add_argument("--engine", type=Path, help="path to a local HybridInfer checkout")
+    p = sub.add_parser("smoke", help="exercise policy updates, restart and rollback")
+    p.add_argument("root", type=Path)
+    p.add_argument("--timeout", type=float, default=120)
+    p = sub.add_parser("serve", help="trusted local JSONL control channel")
+    p.add_argument("--root", type=Path, default=Path("."))
+    p.add_argument("--factory", help="module:callable")
+    p.add_argument("--config", type=json.loads)
+    p.add_argument("--timeout", type=float, default=120)
+    p = sub.add_parser("optimize", help="run a trusted paired experiment plan")
+    p.add_argument("plan", type=Path)
+    p.add_argument("--out", type=Path)
+    p.add_argument("--resume", action="store_true", help="challenge the previous recommendation")
+    p = sub.add_parser("history", help="read recent evidence for all scenarios")
+    p.add_argument("root", type=Path, help="directory of experiments (.hybridrsi)")
+    p.add_argument("--limit", type=int, default=10)
+    p = sub.add_parser("knowledge", help="find local upstream references and skills")
+    p.add_argument("query")
+    p.add_argument("--source", choices=["RSInfer","RedRSI-Serve","mindie-agent","HybridRSI"])
+    p.add_argument("--upstream", type=Path, default=Path("../upstream"))
+    p.add_argument("--mindie", action="store_true", help="also query the MindIE Agent CLI")
+    p.add_argument("--limit", type=int, default=6)
+    p = sub.add_parser("diagnose", help="analyze JSON counters or TPOT41 device CSV")
+    p.add_argument("profile", type=Path)
+    p.add_argument("--length", type=int, help="restrict device CSV to a sequence length")
+    p = sub.add_parser("doctor", help="read local dependency versions")
+    p.add_argument("--probe", action="store_true", help="run on reserved Ascend device 0")
+    return parser
+
+
+def _dispatch(args):
+    if args.action == "init":
+        return {"root": str(create_workspace(args.path, args.engine))}
+    if args.action == "smoke":
+        return smoke(args.root, args.timeout)
+    if args.action == "serve":
+        return serve(service_spec(args.root, args.factory, args.config), args.timeout)
+    if args.action == "optimize":
+        return optimize(args.plan, args.out, args.resume)
+    if args.action == "history":
+        if args.limit <= 0:
+            raise ValueError("limit must be positive")
+        paths = sorted(args.root.glob("*/*/result.json"),
+                       key=lambda p: p.parent.name, reverse=True)
+        return [json.loads(p.read_text(encoding="utf8")) for p in paths[:args.limit]]
+    if args.action == "knowledge":
+        from .knowledge import lookup
+        return lookup(args.query, args.upstream, args.source, args.limit, args.mindie)
+    if args.action == "diagnose":
+        from .diagnosis import diagnose
+        return diagnose(args.profile, args.length)
+    if args.action == "doctor":
+        return _doctor(args.probe)
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf8")
+    args = _parser().parse_args()
+    try:
+        value = _dispatch(args)
+        if value is not None:
+            print(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False))
+        if args.action == "optimize" and any("reason" in d for d in value["decisions"]):
+            return 1
+        return 0
+    except (OSError, ValueError, TypeError, RuntimeError, ImportError, KeyError,
+            subprocess.SubprocessError) as exc:
+        print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1

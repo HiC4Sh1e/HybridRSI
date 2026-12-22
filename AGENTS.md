@@ -1,0 +1,7 @@
+# 工程协作
+
+- 修改生命周期接口先读 [重启流程](hybridrsi/skills/hot-restart/SKILL.md)。`Supervisor.apply` 切换同进程策略，`restart` 新建进程并在请求边界迁移状态，`rollback` 切回上一代。保持探测失败不切换、恢复时拒绝不兼容状态、无迁移语义显式化。
+- 新后端按 [引擎接入](hybridrsi/skills/ascend-build/SKILL.md) 验证。`doctor` 默认不触及 NPU。使用共享 NPU 前遵守节点预约规则，记录设备、驱动和拓扑。保留 CPU 可运行的最小示例。
+- 实验遵循 [持续优化](hybridrsi/skills/continuous-optimization/SKILL.md) 和 [归因](hybridrsi/skills/evidence/SKILL.md)。SLO 的绝对时延单位为 ms，设备事件为 µs，最小收益和尾延迟增长使用比例。不同 token、缓存命中、计时边界和批次矩阵的测量分开保存。
+- 仅将同步得到的上游源码和技能作为参考。审查计划、工厂和策略后再运行。不要把机器路径、账户、凭据、权重或运行目录提交到仓库。
+- 运行 `python -m unittest discover -s tests -v`。行为或边界变化时同步 README 与 [演进记录](EVOLUTION.md)。
