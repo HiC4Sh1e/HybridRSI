@@ -135,6 +135,29 @@ def evaluate(pairs, gates):
             "identity": reference, "worst_case_gain": min(c["gain"] for c in cases)}
 
 
+def evaluate_replays(pairs, gates):
+    """Screen alternating A/B replays of an already loaded model.
+
+    A repeat is the experimental unit. Its interval estimates variation in
+    the current process only. Never promote a candidate or mutate the cold
+    start experiment history using this measurement.
+    """
+    pairs = list(pairs)
+    for i, pair in enumerate(pairs):
+        if len(pair) != 2:
+            raise ValueError("expected two reports per resident trial")
+        for j, report in enumerate(pair):
+            if report.get("rep") != i or report.get("order") != (i+j) % 2:
+                raise ValueError("expected consecutive alternating replay pairs")
+            for row in report["results"]:
+                if (not row.get("input_digest") or not row.get("timing_scope")
+                        or row.get("checked_tokens", 0) < row["tokens"]):
+                    raise ValueError("missing replay evidence")
+    result = evaluate(pairs, gates)
+    result["screen_passed"] = result.pop("accepted")
+    return dict(result, scope="resident", pairs=len(pairs))
+
+
 def _run(task, base, output, timeout):
     if not isinstance(task["cmd"], list) or not task["cmd"]:
         raise ValueError("cmd must be an argv list")
