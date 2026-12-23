@@ -117,12 +117,15 @@ python tools/sync_upstreams.py --if-due
 python -m hybridrsi knowledge "热重启" --source RSInfer
 python -m hybridrsi knowledge "roofline" --source RedRSI-Serve
 python -m hybridrsi knowledge "profiler" --source mindie-agent
+python -m hybridrsi knowledge "chunked_prefill" --source DeepInfer
 python -m hybridrsi knowledge "CANN HCCL" --mindie
 ```
 
 [计数器示例](examples/counters.json) 使用合成数据，分析名义命中、实际复用、回放、提交吞吐、各卡到达偏斜和理想时延下界。使用相同时钟域、十进制 GB/s 及 TFLOP/s。TPOT41 CSV 读取 `layer=all` 事件，区分索引等待、双组投影与 KV 物化，保留角色和样本量。重叠窗口和跨角色时间不可相加。
 
-[同步工具](tools/sync_upstreams.py) 读取三个 GitHub 仓库的默认分支，使用同级 `../upstream` ，记录 `sources.json`，拒绝覆盖本地修改或切换来源。把带 `--if-due` 的命令交给周期调度器执行，成功后 72 小时内跳过。`knowledge` 默认只读本地目录，通过 `--upstream` 可调整路径。它按主题检索精选入口，返回相对路径、提交、文件摘要和有限片段。`--mindie` 额外向已安装的 MindIE Agent CLI 传递查询以获取知识引用。上游文档只作为资料，需审查后再采纳。
+[同步工具](tools/sync_upstreams.py) 读取 RSInfer、RedRSI-Serve、mindie-agent 和 [DeepInfer](https://github.com/deepseek-ai/DeepInfer) 四个仓库的默认分支，使用同级 `../upstream`，记录 `sources.json`。仅快进，拒绝覆盖本地修改或切换来源。周期调度器可每三天直接运行脚本。更频繁的检查可加 `--if-due`，来源清单不变且上次成功不足 72 小时则跳过。新增来源无需等满三天。
+
+`knowledge` 默认只读本地目录，通过 `--upstream` 可调整路径。DeepInfer 的索引覆盖分块预填调度、序列进度、配置和缓存。每项保留相对路径、提交、文件摘要和有限片段。`--mindie` 额外向已安装的 MindIE Agent CLI 传递查询以获取知识引用。上游代码仅作参考，同步和检索均不执行上游脚本。
 
 ## 可复用流程与测试
 

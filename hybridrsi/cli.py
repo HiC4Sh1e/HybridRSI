@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 from .experiment import optimize
+from .knowledge import CATALOG, lookup
 from .runtime import serve
 from .scaffold import create_workspace, service_spec, smoke
 
@@ -56,7 +57,7 @@ def _parser():
     p.add_argument("--limit", type=int, default=10)
     p = sub.add_parser("knowledge", help="find local upstream references and skills")
     p.add_argument("query")
-    p.add_argument("--source", choices=["RSInfer","RedRSI-Serve","mindie-agent","HybridRSI"])
+    p.add_argument("--source", choices=tuple(CATALOG))
     p.add_argument("--upstream", type=Path, default=Path("../upstream"))
     p.add_argument("--mindie", action="store_true", help="also query the MindIE Agent CLI")
     p.add_argument("--limit", type=int, default=6)
@@ -84,7 +85,6 @@ def _dispatch(args):
                        key=lambda p: p.parent.name, reverse=True)
         return [json.loads(p.read_text(encoding="utf8")) for p in paths[:args.limit]]
     if args.action == "knowledge":
-        from .knowledge import lookup
         return lookup(args.query, args.upstream, args.source, args.limit, args.mindie)
     if args.action == "diagnose":
         from .diagnosis import diagnose

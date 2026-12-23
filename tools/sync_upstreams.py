@@ -16,6 +16,7 @@ SOURCES = {
     "RSInfer": "https://github.com/open-agent-infra/RSInfer.git",
     "RedRSI-Serve": "https://github.com/redai-studio/RedRSI-Serve.git",
     "mindie-agent": "https://github.com/mindie-agent/mindie-agent.git",
+    "DeepInfer": "https://github.com/deepseek-ai/DeepInfer.git",
 }
 
 
@@ -73,7 +74,9 @@ def run(root: Path, due: bool = False) -> int:
     now = datetime.now(timezone.utc)
     if due and manifest.exists():
         old = json.loads(manifest.read_text(encoding="utf8"))
-        if old.get("ok") and now < datetime.fromisoformat(old["time"]) + timedelta(days=3):
+        origins = {name: row.get("origin") for name, row in old.get("sources", {}).items()}
+        if (old.get("ok") and origins == SOURCES
+                and now < datetime.fromisoformat(old["time"]) + timedelta(days=3)):
             print("Not due yet")
             return 0
     report = {"time": now.isoformat(), "ok": True, "sources": {}}

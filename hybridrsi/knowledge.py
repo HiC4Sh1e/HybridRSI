@@ -7,6 +7,13 @@ import subprocess
 
 
 CATALOG = {
+    "DeepInfer": {
+        "csrc/engine/scheduler.hpp": "chunked_prefill chunked prefill 分块预填 调度 token 预算",
+        "csrc/engine/sequence.hpp": "prefill chunked_rest_len 进度 续跑 checkpoint",
+        "deepinfer/config.py": "chunked_prefill max_num_batched_tokens 配置 预算",
+        "deepinfer/engine/arg_utils.py": "chunked_prefill 引擎 启动参数",
+        "deepinfer/worker/cache_engine.py": "kv cache swa 缓存",
+    },
     "RSInfer": {
         "engine/core/change/coordinator.py": "restart reload hot swap 热重启 事务 回退",
         "engine/core/change/participant.py": "restart prepare rollback 热重启 回退",
