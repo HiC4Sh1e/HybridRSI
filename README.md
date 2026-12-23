@@ -122,6 +122,8 @@ python -m hybridrsi timeline ../HybridInfer/benchmarks/ds41-timeline.jsonl.gz --
 
 正式轮次使用 `phase=measure`，从 1 连续编号。可用 `timeline_setup.repeats` 和 `timeline_complete.trials` 声明预期轮数和总批次。工具检查顺序、命中、分块与包计数、捕获污染和基线完整性。混合长度按槽位对齐，先减去本轮整批提交时刻，再平均各段时间。保留有偏差的结果并标红。跨方案结论需核对实际验证范围和尾时延，报告自身不执行策略切换。
 
+对记录了 `prefix_install.kv` 和 `pages_end.kv` 的分页实验，报告单列按物理页去重后的显存、别名、前缀安装和场景内新增映射数。若同一场景的 `page_replay` 同时提供连续与分页、原策略与调优四组记录，还会生成独立的 TPOT 对比表，帮助区分分页和解码策略的影响。
+
 ## 归因与知识检索
 
 ```console

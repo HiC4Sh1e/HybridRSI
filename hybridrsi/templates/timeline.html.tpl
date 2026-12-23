@@ -38,6 +38,7 @@ summary{cursor:pointer;font-weight:600;margin:10px 0}#runbar{margin:0 0 16px}#tr
 <div id="filters" class="bar"></div><div class="bar"><button id="prev">←</button><select id="trial"></select><button id="next">→</button><button id="clear">清除筛选</button><button id="fail">下一处偏差</button><a id="rx">下载全部请求</a><span class="muted" id="count"></span></div>
 <div id="batch"></div><div id="list" class="scroll"></div>
 </section>
+<section id="layout" hidden></section>
 <section id="replay"></section>
 <section><h2>计时范围与冷启动</h2><div class="scroll" id="setup"></div>
 <p>TTFT 从批次提交到引擎读出各请求的首 token。批内 TPOT 为各请求首末 token 时间差之和除以首 token 之后提交的 token 总数。解码吞吐从最早首 token 到最晚末 token。端到端吞吐按整批输出数和实际调用时长计算，不计网络和外部排队。</p>
@@ -103,7 +104,8 @@ function scene(){
  $("plot").innerHTML=strip(lines);
  $("means").innerHTML=tab("方案|轮次|平均等待|自身预填|就绪后等待|首 token|末 token|TPOT|端到端吞吐|错位 / 输出",rows.map(t=>{let r=merged(t);return tr([nameOf(t.arm),t.reps,F(r.wait_ms),F(r.prefill_ms),F(r.join_ms),F(r.ttft_ms),F(r.last_ms),F(t.tpot_ms,4),F(t.e2e_tps),t.errors+" / "+t.tokens],t.bad_batches?'class="bad"':"")}));
  let best=rows.filter(t=>!t.bad_batches).sort((a,b)=>a.ttft_ms-b.ttft_ms)[0];
- $("insight").textContent=best?caption(best)+"　正式轮次未报告偏差的方案中，"+nameOf(best.arm)+" 的平均 TTFT 最低，为 "+F(best.ttft_ms)+" ms。请求自身预填之外的时间占 "+pct(1-merged(best).prefill_ms/best.ttft_ms)+"。":"当前场景的候选均有异常，需先核对原始结果。"
+ let fast=rows.filter(t=>!t.bad_batches&&t.tpot_ms!=null).sort((a,b)=>a.tpot_ms-b.tpot_ms)[0];
+ $("insight").textContent=best?caption(best)+"　正式轮次未报告偏差的方案中，"+(fast?nameOf(fast.arm)+" 的平均 TPOT 最低，为 "+F(fast.tpot_ms,4)+" ms。":"")+nameOf(best.arm)+" 的平均 TTFT 最低，为 "+F(best.ttft_ms)+" ms。请求自身预填之外的时间占 "+pct(1-merged(best).prefill_ms/best.ttft_ms)+"。":"当前场景的候选均有异常，需先核对原始结果。"
 }
 $("view").onchange=$("scene").onchange=scene;
 for(let [k,v] of [["before",-1],["after",1]])$(k).onclick=()=>{$("scene").selectedIndex=($("scene").selectedIndex+v+scenes.length)%scenes.length;scene()};
@@ -150,4 +152,29 @@ $("overview").onclick=e=>{if(e.target.dataset.id)clear(T.find(t=>t.serial==e.tar
 $("setup").innerHTML=tab("记录|场景|模式|开始 ms|结束 ms|耗时 ms|KV 物理 MiB|空闲 GiB",data.setup.map(t=>tr([t.event,t.case||"",t.kind||"",F(t.begin),F(t.end),F(t.seconds!=null?t.seconds*1000:t.end-t.begin),F(t.kv?.physical_bytes/1048576),F(t.free_gib)])));
 if(!data.replay.length)$("replay").hidden=true;
 else $("replay").innerHTML='<h2>纯解码回放</h2><p>单独统计复用相同 KV 状态的解码回放。回放不参与上方请求时间线平均值。</p><a href="'+pre+'replays.csv">下载回放数据</a><div class="scroll">'+tab("起点 s|场景|KV|策略|轮次|预测轮数|提交数|耗时|TPOT|吞吐|异常卡数",data.replay.map(t=>tr([F(t.begin/1000,3),caption(t),nameOf(t.kind),nameOf(t.path),t.rep,t.steps,t.tokens,F(t.ms),F(t.ms*t.batch/t.tokens,4),F(1000*t.tokens/t.ms),t.bad_ranks],t.bad_ranks?'class="bad"':"")))+'</div>';
+const installs=data.setup.filter(x=>x.event=="prefix_install"&&x.kv?.physical_pages>0);
+if(installs.length){
+ const lines=installs.map((t,i)=>{
+  const k=t.kv,c=data.setup.find(x=>x.event=="prefix_install"&&x.case==t.case&&x.kind=="contiguous");
+  const end=data.setup.find(x=>x.event=="pages_end"&&x.case==t.case&&x.kind==t.kind);
+  const used=k.physical_bytes/k.dense_bytes;
+  return {table:tr([label(t.case),k.page_bytes/1048576,k.physical_pages,k.aliases,F(k.physical_bytes/1048576),F(k.dense_bytes/1048576),pct(1-used),F(c?.end-c?.begin),F(t.end-t.begin),F(end?.kv.maps-k.maps,0),F(end?.kv.unmaps-k.unmaps,0)]),
+   bars:tx(0,30*i+18,label(t.case))+rect(104,30*i+3,814,20,colors[0],"连续 KV")+rect(104,30*i+3,814*used,20,colors[1],"实际映射物理页")+tx(940,30*i+18,"节省 "+pct(1-used))};
+ });
+ $("layout").hidden=false;
+ $("layout").innerHTML='<h2>KV 显存与前缀安装</h2><p>每次安装后按物理页去重。浅灰表示连续分配容量，绿色为该次 KV 实际占用。安装耗时单列。新增与解除映射统计从安装完成到场景结束。</p>'+svg(lines.map(x=>x.bars).join(""),30*lines.length)+'<div class="scroll">'+tab("场景|页 MiB|物理页|复用映射|实占 MiB|连续 MiB|节省|连续安装 ms|分页安装 ms|新增映射|解除映射",lines.map(x=>x.table))+'</div>';
+}
+if(data.replay.length){
+ const pairs=scenes.map(s=>{
+  const events=data.replay.filter(t=>id(t)==id(s));
+  const values=["contiguous","paged"].flatMap(kind=>["base","tuned"].map(path=>{
+   const r=events.filter(x=>x.path==path&&x.kind==kind);
+   return r.length?r.reduce((sum,x)=>sum+x.batch*x.ms/x.tokens,0)/r.length:null;
+  }));
+  if(values.includes(null))return "";
+  const [a,b,c,d]=values, bad=events.some(x=>x.bad_ranks);
+  return tr([caption(s),...values.map(x=>F(x,5)),pct(1-c/a),pct(1-d/b),pct(1-d/c),pct(1-d/a)],bad?'class="bad"':"")
+ }).filter(Boolean);
+ if(pairs.length)$("replay").querySelector("p").insertAdjacentHTML("afterend",'<p>各列均为多轮 TPOT 算术平均。保持解码策略不变时的降幅衡量分页影响，固定分页后的降幅衡量调优影响。红底表示存在回放偏差。</p><div class="scroll">'+tab("场景|连续原策略|连续调优|分页原策略|分页调优|只分页 · 原策略|只分页 · 调优|分页后调优|组合降幅",pairs)+'</div>');
+}
 </script></body></html>
