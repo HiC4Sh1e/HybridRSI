@@ -108,6 +108,20 @@ python -m hybridrsi optimize .hybridrsi/repeat/stage-1.json
 4. 全部用例通过后，按最差场景收益选择推荐。没有合格候选时保留基线。命令失败或证据无效时返回非零状态，纯性能门槛未通过时仍正常归档。查看 `decisions`、`rejections` 和 `reason`。
 5. 每次运行在 `.hybridrsi/<场景摘要>/<运行编号>/` 下保存计划、逐次日志、报告和决策。`--out` 可改根目录。`--resume` 仅在当前可信计划中找到同名、命令及源码摘要一致且门槛相同的方案时，沿用上次推荐并重新测量。候选集中只剩上一轮胜者时，回测原基线。没有自动修改部署。
 
+## 推理报告与综合时间线
+
+使用内置的[八节 Markdown 模板](hybridrsi/templates/timeline.md.tpl)和[离线交互模板](hybridrsi/templates/timeline.html.tpl)生成一份可复查的报告。以下示例假定两个仓库位于同级目录。
+
+```bash
+python -m hybridrsi timeline ../HybridInfer/benchmarks/ds41-timeline.jsonl.gz --baseline eager128 --extra ../HybridInfer/benchmarks/ds41-ablation.jsonl.gz --out results/prefill
+```
+
+打开 `results/prefill/index.html`，按场景比较方案，或展开全部场景。综合图仅使用正式轮次的算术平均。逐批视图保留独立参考、预热和诊断。配套生成 `report.md`、`mean-timeline.csv`、`matrix.csv` 和 `requests.csv`。纯解码回放另存为 `replays.csv`，补充实验单独输出，文件名以 `extra-` 开头。报告的输出目录应按实验分开。
+
+输入为按时间顺序记录的 JSONL 或 JSONL.GZ。每次调用写一个 `event=timeline`，包含整数 `serial`、`case`、`arm`（也可用 `kind` 或 `variant`）、`phase`、整数 `rep`、`begin`、`end` 和按槽位排列的 `rows`。同一批的时刻使用同一单调时钟，单位 ms。各行含 `slot,length,hit,begin,ready,first,last,tokens,errors,chunks,packets`。后两个数组按时序记录每次完成的时刻和实际 token 数，首 token 单列。推荐提供 `input_digest,output_digest,reference_digest`，检查输入和参考漂移、输出与错误数矛盾。参考实现见 [HybridInfer 的采集器](https://github.com/HiC4Sh1e/HybridInfer/blob/main/hybridinfer/ds41_timeline.py)。
+
+正式轮次使用 `phase=measure`，从 1 连续编号。可用 `timeline_setup.repeats` 和 `timeline_complete.trials` 声明预期轮数和总批次。工具检查顺序、命中、分块与包计数、捕获污染和基线完整性。混合长度按槽位对齐，先减去本轮整批提交时刻，再平均各段时间。保留有偏差的结果并标红。跨方案结论需核对实际验证范围和尾时延，报告自身不执行策略切换。
+
 ## 归因与知识检索
 
 ```console

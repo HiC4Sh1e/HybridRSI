@@ -1,5 +1,9 @@
 # HybridRSI 演进记录
 
+## 2026-12-23 · 推理实验模板与正式轮次对比
+
+从 HybridInfer 的整模预填与解码报告中提取八节 Markdown、离线 HTML 和 CSV 导出流程。`timeline` 按场景与槽位对齐多轮提交，比较首 token 和解码阶段。预热、诊断、独立参考和纯解码回放保留可追溯记录。输入、前缀命中或参考发生漂移时拒绝合并。
+
 ## 2026-12-23 · 加入第四个上游 DeepInfer
 
 同步器和检索目录新增 [DeepInfer](https://github.com/deepseek-ai/DeepInfer/tree/cdd32f0ce5827ccdb817745d961d27c5353ec61e)。参考其调度器的 token 预算、缓存偏移和未完成请求续跑逻辑，为 HybridInfer 的单请求分块预填提供依据。检索入口从目录生成来源选项。原三仓清单不再触发 72 小时跳过，四仓完成同步后恢复常规间隔。

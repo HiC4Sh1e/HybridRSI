@@ -64,6 +64,12 @@ def _parser():
     p = sub.add_parser("diagnose", help="analyze JSON counters or TPOT41 device CSV")
     p.add_argument("profile", type=Path)
     p.add_argument("--length", type=int, help="restrict device CSV to a sequence length")
+    p = sub.add_parser("timeline", help="build offline per-request and mean scenario timelines")
+    p.add_argument("source", type=Path)
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--title", default="推理性能与请求时间线")
+    p.add_argument("--baseline")
+    p.add_argument("--extra", type=Path)
     p = sub.add_parser("doctor", help="read local dependency versions")
     p.add_argument("--probe", action="store_true", help="run on reserved Ascend device 0")
     return parser
@@ -89,6 +95,9 @@ def _dispatch(args):
     if args.action == "diagnose":
         from .diagnosis import diagnose
         return diagnose(args.profile, args.length)
+    if args.action == "timeline":
+        from .timeline import report
+        return report(args.source, args.out, title=args.title, baseline=args.baseline, extra=args.extra)
     if args.action == "doctor":
         return _doctor(args.probe)
 
