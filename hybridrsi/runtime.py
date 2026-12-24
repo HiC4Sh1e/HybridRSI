@@ -38,7 +38,7 @@ def _receive(pipe):
     return json.loads(pipe.recv_bytes())
 
 
-def _policy(root: Path, location: str):
+def _source(root: Path, location: str):
     """Load one reviewed file. Keep it independent from the interpreter import cache."""
     path = (root / location).resolve()
     if not path.is_relative_to(root) or path.suffix != ".py":
@@ -46,9 +46,23 @@ def _policy(root: Path, location: str):
     body = path.read_bytes()
     namespace = {"__file__": str(path), "__name__": "_hybridrsi_policy"}
     exec(compile(body, str(path), "exec"), namespace)
-    if not callable(namespace.get("infer")) or namespace["selftest"]() is not True:
+    if not callable(namespace.get("selftest")) or namespace["selftest"]() is not True:
         raise ValueError("policy did not pass selftest()")
-    return namespace["infer"], hashlib.sha256(body).hexdigest()
+    return namespace, hashlib.sha256(body).hexdigest()
+
+
+def _policy(root: Path, location: str):
+    namespace, digest = _source(root, location)
+    if not callable(namespace.get("infer")):
+        raise ValueError("policy requires infer()")
+    return namespace["infer"], digest
+
+
+def load_decode(root, path):
+    """Prepare a reviewed update locally, including on an externally managed DS41 rank."""
+    namespace, digest = _source(Path(root).resolve(strict=True), path)
+    keys = ("graph", "draft_width", "propose", "verify", "head", "sample", "verify_step")
+    return {key: namespace[key] for key in keys if key in namespace}, digest
 
 
 def _worker(pipe, spec):
@@ -79,6 +93,15 @@ def _worker(pipe, spec):
                     break
                 if op == "infer":
                     result = policy[0](engine, req["request"])
+                elif op in ("apply_decode", "undo_decode"):
+                    if not callable(getattr(engine, "decode_status", None)):
+                        raise ValueError("engine does not support decode updates")
+                    if op == "apply_decode":
+                        hooks, digest = load_decode(root, req["path"])
+                        engine.apply_decode(hooks, digest, req["probe"])
+                    else:
+                        engine.undo_decode()
+                    result = True
                 elif op == "apply":
                     candidate = _policy(root, req["path"])
                     if engine.health() is not True:
@@ -99,6 +122,8 @@ def _worker(pipe, spec):
                 elif op == "status":
                     result = {"pid": os.getpid(), "policy": policy[1],
                               "healthy": engine.health() is True, "factory": spec.factory}
+                    if callable(getattr(engine, "decode_status", None)):
+                        result["decode"] = engine.decode_status()
                 else:
                     raise ValueError(f"unknown command {op}")
                 _send(pipe, {"ok": True, "value": result})
@@ -209,6 +234,26 @@ class Supervisor:
             self._active.call("undo")
             return self.status()
 
+    def _decode_change(self, op, **args):
+        if not self._change.acquire(False):
+            raise WorkerError("worker busy")
+        try:
+            if not self._request.acquire(False):
+                raise WorkerError("worker busy")
+            try:
+                self._active.call(op, **args)
+                return self.status()
+            finally:
+                self._request.release()
+        finally:
+            self._change.release()
+
+    def apply_decode(self, path, probe):
+        return self._decode_change("apply_decode", path=os.fspath(path), probe=probe)
+
+    def undo_decode(self):
+        return self._decode_change("undo_decode")
+
     def _transfer(self, target, transfer):
         if transfer:
             snap = self._active.call("export")
@@ -275,7 +320,8 @@ def serve(spec, timeout):
                     break
                 if op == "restart" and "spec" in command:
                     command["spec"] = EngineSpec(**command["spec"])
-                if op not in {"status", "infer", "apply", "undo", "restart", "rollback"}:
+                if op not in {"status", "infer", "apply", "undo", "apply_decode", "undo_decode",
+                              "restart", "rollback"}:
                     raise ValueError("unknown operation")
                 result = getattr(supervisor, op)(**command)
                 message = {"ok": True, "value": result}

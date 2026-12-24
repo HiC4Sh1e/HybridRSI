@@ -1,5 +1,32 @@
 # HybridRSI
 
+## 在常驻进程中更换图内计算和草稿代码
+
+需要同步支持解码更新的 HybridInfer。以下命令从本仓根目录创建一个新工作区。先审核 [decode.py](examples/decode.py)，仅加载可信代码。
+
+```bash
+python -m hybridrsi init work/hot --engine ../HybridInfer
+cp examples/decode.py work/hot/decode.py
+python -m hybridrsi serve --root work/hot --timeout 180
+```
+
+向服务逐行发送以下 JSON，每行检查 `ok`。首次图导出耗时计入更新操作。按机器速度预留超时，控制器沿用原有超时停止进程的行为。
+
+```jsonl
+{"op":"infer","request":{"token_ids":[1,2,1,2],"max_new_tokens":8}}
+{"op":"apply_decode","path":"decode.py","probe":{"request":{"token_ids":[3,4],"max_new_tokens":8}}}
+{"op":"infer","request":{"token_ids":[1,2,1,2],"max_new_tokens":8}}
+{"op":"status"}
+{"op":"undo_decode"}
+{"op":"exit"}
+```
+
+Python 接口为 `Supervisor.apply_decode(path, probe)`、`undo_decode()` 和 `status()["decode"]`。观察进程号、模型对象标识、源码 SHA-256、解码代次、撤销能力、探测统计和第二次请求的前缀命中。普通策略的 apply、undo 与解码更新各自保留一层撤销。restart 按新配置加载默认代码，状态迁移仅搬运兼容的请求和 KV。rollback 恢复原进程持有的解码版本。
+
+候选文件必须位于引擎根目录内，提供返回 True 的 selftest 和至少一个可调用的 propose 或 verify。省略的函数恢复内置实现。draft_width 和 graph 省略时继承当前配置。探测可直接给请求，也可用上例格式附加 expected，传入 token 列表或含 token_ids 的结果。必须执行至少一轮验证。CPU 上更新文件的 graph=True 选择 torch.export，昇腾选择 TensorGraphs。构造参数仍沿用 cpu_trace 与 graph 的原设备限制。其他设备不支持开图。更新同步执行，探测期间暂停新请求，正在推理或变更时并发更新立即失败。示例用的 Python 代码与模型共享进程和权重，必须保持权重、全局注册和输入只读，无法隔离任意代码副作用。
+
+DS41 直调由外部 TP 启动器管理。每个 rank 可用 `hooks, digest = hybridrsi.load_decode(root, path)` 加载本地文件，再由协调器安排 `worker.apply_decode(hooks, digest, probe)` 和 `worker.undo_decode()`。这是单 rank 接口，禁止只向部分 rank 发送更新。需事先停止接收请求、核对所有 rank 自测、源码摘要与探测内容一致，同步执行并确认全部成功才恢复服务。若通信或探测中断，保持停服并按集群恢复流程处理。函数签名和限制见配套 HybridInfer README。
+
 ## CPU 单请求四模式自检
 
 安装同一版本的 HybridInfer 或将其根目录加入 PYTHONPATH，使用 PyTorch 运行以下命令。
