@@ -1,5 +1,33 @@
 # HybridRSI
 
+## CPU 单请求四模式自检
+
+安装同一版本的 HybridInfer 或将其根目录加入 PYTHONPATH，使用 PyTorch 运行以下命令。
+
+```bash
+python -m hybridrsi local-decode --device cpu --prompt 1 4 5 1 4 5 --tokens 64 --draft-width 5
+```
+
+按顺序对比贪心、历史后继投机、图贪心和图投机。每组预热一次并复用同一提示前缀，再检查输出序列、图调用次数、草稿验证及引擎健康状态。CPU 图使用 torch.export。已分配的昇腾设备可指定 `--device npu:0` 使用 NPUGraph。单次耗时用于诊断，不代表性能收益。DS41 使用下方单独的 TP8 入口和三层 DSpark。
+
+## DS41 常驻四模式对照
+
+从本仓根目录运行，默认使用同级 HybridInfer 的 `benchmarks/ds41_compare.py`，也可用 `--engine` 指定源码目录。先审核引擎源码、模型和运行环境。以下命令只生成运行计划，无需 PyTorch 或 NPU。
+
+```bash
+python -m hybridrsi ds41 --model-dir "$DS41_MODEL" --tpot41 "$STOCK" --output results/direct.jsonl --graph --speculative --check-rollback --dry-run
+```
+
+取得同机八卡使用权、准备好 HybridInfer 的 `docs/VLLM-ASCEND-MODEL.md` 所列 CANN、vLLM 与算子后，去掉 `--dry-run` 启动一次 TP8。模型和前缀在各模式间复用，每次运行需指定新日志。默认只跑 6144 个用户 token、64 个输出，预热一次，正式三次。可用 `--lengths` 和 `--repeats` 调整。单独指定 `--graph` 比较贪心与输出头图，单独指定 `--speculative` 比较贪心与五候选 DSpark，双开会跑全部四种组合。仅投机实验可加 `--check-rollback` 验证计时外的 18 轮受控拒绝。
+
+在 CPU 上复核新格式日志时保持原模式、长度和重复次数。
+
+```bash
+python -m hybridrsi ds41 --verify --output results/direct.jsonl --graph --speculative --check-rollback
+```
+
+逐请求核验 rank 表决、前缀命中、摘要、交付时间、KV 提交位置、目标与草稿重放增量。汇总只含正式轮。接受率以原始通过数为分子，`committed_drafts` 排除了被截断的草稿。日志来自 rank 0，核验依赖引擎如实记录全体表决。历史日志缺少单请求图增量时使用原版分析器。固定运行顺序可能影响计时，结果供对照，不会自动变更服务配置。
+
 让 Coding Agent 主持优化时，优先使用 [模式 A](MODE_A.md)。运行 `python -m hybridrsi agent --help` 查看监控、补采、提交、复核和停止命令。Agent 需保持会话并持续读取反馈直到终态。
 
 [DeepSeek TP8 反馈实验](RSI.md) 使用 campaign.py 采集设备计时，按热点和历史收益组合已编译的算子变体及流水深度。设置 RSI_AGENT=1 交由 Agent 决策，默认保留自动搜索。下方 optimize 命令用于静态计划。

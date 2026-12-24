@@ -40,6 +40,13 @@ def _parser():
     parser = argparse.ArgumentParser(description="HybridRSI local engine development")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("agent", help="Mode A interactive experiment (agent --help)")
+    from .ds41 import add_arguments
+    add_arguments(sub.add_parser("ds41", help="compare resident DS41 graph and DSpark modes on TP8"))
+    p = sub.add_parser("local-decode", help="compare greedy, graph, prompt lookup and both")
+    p.add_argument("--device", default="cpu")
+    p.add_argument("--prompt", nargs="+", type=int, default=[1, 2, 1, 2])
+    p.add_argument("--tokens", type=int, default=32)
+    p.add_argument("--draft-width", type=int, default=4)
     p = sub.add_parser("init", help="create a new engine workspace")
     p.add_argument("path", type=Path)
     p.add_argument("--engine", type=Path, help="path to a local HybridInfer checkout")
@@ -86,6 +93,12 @@ def _parser():
 
 
 def _dispatch(args):
+    if args.action == "ds41":
+        from .ds41 import run
+        return run(args)
+    if args.action == "local-decode":
+        from .local_decode import compare
+        return compare(args)
     if args.action == "init":
         return {"root": str(create_workspace(args.path, args.engine))}
     if args.action == "smoke":
