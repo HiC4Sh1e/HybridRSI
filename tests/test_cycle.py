@@ -55,3 +55,23 @@ class Cycle(unittest.TestCase):
         self.spec["topics"] = ["unlisted"]
         with self.assertRaises(ValueError):
             self.review()
+
+    def test_external_negative_results_need_matching_artifact(self):
+        from hashlib import sha256
+        f = self.root/"sample.csv"
+        f.write_bytes(b"case,correct\nmixed,0\n")
+        item = dict(issue="quality",cases=[["mixed",4]],file=f.name,
+                    sha256=sha256(f.read_bytes()).hexdigest())
+        self.spec["candidates"][0]["observations"] = [item]
+        result = self.review()
+        self.assertEqual(result["candidates"][0]["next_step"],"recheck-quality")
+        self.assertEqual(result["candidates"][0]["failed_cases"],[["mixed",4]])
+        self.assertFalse(result["promotion"])
+        item["issue"] = "memory"
+        self.assertEqual(self.review()["candidates"][0]["next_step"],"check-memory-by-stage")
+        f.write_bytes(b"replaced")
+        with self.assertRaisesRegex(ValueError,"unverified"):
+            self.review()
+        item["file"] = "../sample.csv"
+        with self.assertRaisesRegex(ValueError,"unverified"):
+            self.review()

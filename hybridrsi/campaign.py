@@ -1,11 +1,13 @@
 """Offline next-step selection. No experiment, engine or upstream code is executed."""
 import json
+from hashlib import sha256
 from pathlib import Path
 
 from .experiment import _digest, _source
 from .knowledge import lookup
 
 LESSONS = {
+    "memory": ("kv cache memory", "区分加载、建图、页池和解码分配失败。对齐各卡可用量与进程内统计。"),
     "startup": ("restart reload", "合并同构建的常驻回放。冷启动、构建切换和故障恢复单独运行。"),
     "quality": ("gate evaluate", "先复核路由、逐包接受数和输出，再测速度。记录最小失败输入与回退。"),
     "uncertain": ("slo evaluate", "保留原基线。预先确定交替配对次数，检查温度和顺序漂移。"),
@@ -36,8 +38,13 @@ def _history(root, spec, gates):
             cases = [c for c in d.get("cases", []) if not c["passed"]]
             tags = set()
             if d.get("reason"):
-                tags.add("quality" if any(s in d["reason"] for s in
-                         ("digest", "quality", "outputs", "tokens", "workload")) else "execution")
+                why = d["reason"].casefold()
+                if "out of memory" in why or "outofmemoryerror" in why:
+                    tags.add("memory")
+                elif any(k in why for k in ("digest","quality","outputs","tokens","workload")):
+                    tags.add("quality")
+                else:
+                    tags.add("execution")
             for c in cases:
                 for key in c["rejections"]:
                     tags.add({"min_gain": "uncertain", "min_prefix_hit": "prefix"}.get(key, "tail"))
@@ -63,6 +70,26 @@ def _knowledge(tags, upstream):
     return result
 
 
+def _observations(task, base):
+    """External screens may flag regressions. They cannot nominate a baseline."""
+    reasons = set()
+    cases = []
+    for item in task.get("observations", []):
+        tag = item["issue"]
+        if tag not in ("quality","uncertain","tail","memory","prefix") or not base:
+            raise ValueError("unknown observation issue or missing evidence directory")
+        root = Path(base).resolve()
+        artifact = (root/item["file"]).resolve()
+        if (not artifact.is_relative_to(root) or not artifact.is_file() or
+                sha256(artifact.read_bytes()).hexdigest()!=item["sha256"]):
+            raise ValueError("unverified observation file")
+        if not isinstance(item["cases"],list) or not item["cases"]:
+            raise ValueError("observation must identify affected cases")
+        reasons.add(tag)
+        cases.extend(item["cases"])
+    return reasons,cases
+
+
 def plan(spec, *, history=None, upstream=Path("../upstream"), waiting=False, base=None):
     """Use an optimize plan or a scenario brief. Historical results never authorize a rollout."""
     scenario = spec["scenario"]
@@ -86,9 +113,11 @@ def plan(spec, *, history=None, upstream=Path("../upstream"), waiting=False, bas
             same = (rec["tasks"]==[_digest(t) for t in pair] and
                     _digest({}) not in rec["sources"] and
                     rec["sources"]==[_source(t,Path(base)) for t in pair])
-        failed = rec["tags"] if rec else []
-        if not rec:
-            action = "define-control"
+        issues, cases = _observations(task,base)
+        tags.update(issues)
+        failed = issues | set(rec["tags"] if rec else [])
+        if "memory" in failed:
+            action = "check-memory-by-stage"
         elif "execution" in failed:
             action = "repair-execution"
         elif "quality" in failed:
@@ -99,13 +128,15 @@ def plan(spec, *, history=None, upstream=Path("../upstream"), waiting=False, bas
             action = "inspect-slowest-case"
         elif "uncertain" in failed:
             action = "check-variance"
+        elif not rec:
+            action = "define-control"
         elif rec["accepted"] and same:
             action = "review-incumbent"
         else:
             action = "revalidate"
         work.append(dict(name=name, next_step=action, same_sources=same,
                          hypothesis=task.get("hypothesis"),
-                         failed_cases=rec["failed_cases"] if rec else []))
+                         failed_cases=cases+(rec["failed_cases"] if rec else [])))
     cpu = ["冻结输入、后端构建与计时范围，禁止修改在途实验的运行副本",
            "回放失败用例，执行单测、离线构建、逐包校验和瓶颈归因",
            "核对引用、版本与适用条件，记录单变量假设、反例和回退路径"]
