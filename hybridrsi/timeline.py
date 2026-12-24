@@ -8,6 +8,7 @@ import json
 from math import ceil, isfinite
 from pathlib import Path
 from statistics import mean, median
+from .latency import delivery_metrics
 
 
 def read_events(path):
@@ -62,7 +63,7 @@ def _request(t, r):
     if r.get("output_digest") and r.get("reference_digest"):
         if (r["output_digest"] != r["reference_digest"]) != bool(r["errors"]):
             raise ValueError("output digest and reported errors disagree")
-    return dict(slot=r["slot"], length=r["length"], hits=r["hit"], tokens=r["tokens"],
+    request = dict(slot=r["slot"], length=r["length"], hits=r["hit"], tokens=r["tokens"],
                 errors=r["errors"], sequence=r.get("sequence", r["slot"]),
                 wait_ms=r["begin"]-start, prefill_ms=r["ready"]-r["begin"],
                 join_ms=r["first"]-r["ready"], ttft_ms=r["first"]-start,
@@ -71,6 +72,11 @@ def _request(t, r):
                 packets=[[ts-start, n] for ts,n in r["packets"]],
                 input_digest=r.get("input_digest"), output_digest=r.get("output_digest"),
                 reference_digest=r.get("reference_digest"))
+    for k in ("draft_width","kept"):
+        if k in r:
+            request[k] = r[k]
+    request.update(delivery_metrics([request]))
+    return request
 
 
 def _batch(t):
@@ -149,6 +155,7 @@ def summarize(events, *, baseline=None):
             row = dict(case=case, batch=b, arm=arm, slot=slot, length=rs[0]["length"],
                        hits=rs[0]["hits"], samples=count, errors=sum(r["errors"] for r in rs),
                        **_mean(rs, ("wait_ms","prefill_ms","join_ms","ttft_ms","decode_ms","last_ms")))
+            row.update(delivery_metrics(rs))
             slot_means.append(row)
             slots.append(row)
         rs = [r for t in samples for r in t["rows"]]
@@ -164,6 +171,7 @@ def summarize(events, *, baseline=None):
             values = [x[field] for x in samples]
             stats[field] = mean(values) if None not in values else None
             stats["median_"+field] = median(values) if None not in values else None
+        stats.update(delivery_metrics(rs))
         results.append(stats)
     base = baseline or results[0]["arm"]
     refs = {(r["case"],r["batch"]):r for r in results if r["arm"]==base}
@@ -207,7 +215,10 @@ def _markdown(data):
     for r in matrix:
         stats.append(f"| {_md(r['case'])} | {r['batch']} | {_md(r['arm'])} | {r['reps']} | "
                      f"{r['min_hit']:.3%} | {fmt(r['ttft_ms'])} | {fmt(r['p95_ms'])} | "
-                     f"{fmt(r['tpot_ms'])} | {fmt(r['decode_tps'])} | {fmt(r['e2e_tps'])} | "
+                     f"{fmt(r['tpot_ms'])} | {fmt(r['itl_p50_ms'])} | {fmt(r['itl_p95_ms'])} | "
+                     f"{fmt(r['itl_p99_ms'])} | {fmt(r['amortized_itl_p95_ms'])} | "
+                     f"{fmt(r['acceptance'])} | {fmt(r['emitted_per_packet'])} | "
+                     f"{fmt(r['decode_tps'])} | {fmt(r['e2e_tps'])} | "
                      f"{r['errors']}/{r['tokens']} | {r['bad_batches']} |")
     extra = data["extra"]
     setup = [e for e in data["setup"] if e["event"] == "loaded"]

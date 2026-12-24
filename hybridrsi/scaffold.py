@@ -4,6 +4,7 @@ from importlib.resources import files
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import time
 
 from .runtime import EngineSpec, Supervisor, WorkerError
 
@@ -81,7 +82,16 @@ def create_workspace(path, engine=None):
             "服务控制面从标准输入接受每行一个 JSON 请求。示例为 "
             "`{\"op\":\"infer\",\"request\":{\"token_ids\":[1,2,3],\"max_new_tokens\":4}}`。"
             "仅加载可信代码，切换设备时同时检查服务配置和实验计划。\n",encoding="utf8")
-        root.rename(target)
+        # On Windows a reader can temporarily lock files in a newly staged tree.
+        for attempt in range(6):
+            try:
+                root.rename(target)
+                break
+            except PermissionError as exc:
+                if (getattr(exc,"winerror",None) not in (5,32) or target.exists()
+                        or attempt==5):
+                    raise
+                time.sleep(.02*2**attempt)
     return target
 
 
