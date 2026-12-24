@@ -7,3 +7,11 @@ dist/
 .hybridrsi/
 .pytest_cache/
 .coverage
+
+/agentx.json
+/results/
+/v3.*
+/v3-results/
+/run.log
+/finished
+/stop

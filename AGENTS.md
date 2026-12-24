@@ -1,5 +1,7 @@
 # 工程协作
 
+- 用户要求 Agent 驱动持续优化时，遵循 [模式 A](MODE_A.md)。启动后立即接管 watch，持续监测到终态。每次 waiting 阅读证据并及时提交 profile、try 或 next，核对结果再继续。严禁把后台启动、等待决策或筛选通过当成任务完成。结束核实退出码、租约与证据。
+
 - 等待设备或一轮实验结束时使用[外环复盘](hybridrsi/skills/outer-loop/SKILL.md)。保留在途实验副本，优先做 CPU 复现、证据和知识核验，候选的设备收益以实测为准。
 
 - 修改生命周期接口先读 [重启流程](hybridrsi/skills/hot-restart/SKILL.md)。`Supervisor.apply` 切换同进程策略，`restart` 新建进程并在请求边界迁移状态，`rollback` 切回上一代。保持探测失败不切换、恢复时拒绝不兼容状态、无迁移语义显式化。

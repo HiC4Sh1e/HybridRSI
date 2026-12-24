@@ -62,6 +62,8 @@ def _worker(pipe, spec):
         sys.path.insert(0, str(root))
         sys.dont_write_bytecode = True
         sys.pycache_prefix = str(root / ".hybridrsi" / f"pycache-{os.getpid()}")
+        if spec.factory == "hybridinfer.adapter:create" and spec.config.get("device") == "cpu":
+            os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
         module, name = spec.factory.split(":", 1)
         engine = getattr(importlib.import_module(module), name)(spec.config)
         if not callable(engine.infer) or engine.health() is not True:

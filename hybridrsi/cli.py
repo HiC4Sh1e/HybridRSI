@@ -20,6 +20,8 @@ def _doctor(probe):
         except importlib.metadata.PackageNotFoundError:
             packages[package] = None
     info = {"python": sys.version.split()[0], "packages": packages, "probed": probe}
+    if not probe:
+        info["scope"] = "metadata only, no compute validation"
     if probe:
         import torch
         import torch_npu  # noqa: F401
@@ -37,6 +39,7 @@ def _doctor(probe):
 def _parser():
     parser = argparse.ArgumentParser(description="HybridRSI local engine development")
     sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("agent", help="Mode A interactive experiment (agent --help)")
     p = sub.add_parser("init", help="create a new engine workspace")
     p.add_argument("path", type=Path)
     p.add_argument("--engine", type=Path, help="path to a local HybridInfer checkout")
@@ -69,6 +72,8 @@ def _parser():
     p = sub.add_parser("diagnose", help="analyze JSON counters or TPOT41 device CSV")
     p.add_argument("profile", type=Path)
     p.add_argument("--length", type=int, help="restrict device CSV to a sequence length")
+    p = sub.add_parser("preflight", help="check CPU import and optionally read NPU management status")
+    p.add_argument("--smi", action="store_true")
     p = sub.add_parser("timeline", help="build offline per-request and mean scenario timelines")
     p.add_argument("source", type=Path)
     p.add_argument("--out", type=Path, required=True)
@@ -106,6 +111,22 @@ def _dispatch(args):
     if args.action == "diagnose":
         from .diagnosis import diagnose
         return diagnose(args.profile, args.length)
+    if args.action == "preflight":
+        import os
+        info = _doctor(False)
+        checks = {"cpu": [sys.executable, "-c", "import torch; assert torch.ones(2).sum().item()==2; print(torch.__version__)"]}
+        if args.smi:
+            checks["smi"] = ["npu-smi","info"]
+        for key, cmd in checks.items():
+            try:
+                p = subprocess.run(cmd, capture_output=True, timeout=30, text=True,
+                    env={**os.environ,"TORCH_DEVICE_BACKEND_AUTOLOAD":"0"})
+                info[key] = {"ok":p.returncode==0 and (key!="smi" or ("Health" in p.stdout and "-8020" not in p.stdout+p.stderr)),
+                    "log":(p.stdout+p.stderr)[-800:] if key=="cpu" or p.returncode else p.stdout[:120]}
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                info[key] = {"ok":False,"log":str(exc)}
+        info.update(scope="CPU compute and optional SMI only, no NPU compute", passed=all(info[k]["ok"] for k in checks))
+        return info
     if args.action == "timeline":
         from .timeline import report
         return report(args.source, args.out, title=args.title, baseline=args.baseline, extra=args.extra)
@@ -116,11 +137,16 @@ def _dispatch(args):
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf8")
+    if sys.argv[1:2] == ["agent"]:
+        from .agent import main as agent_main
+        return agent_main(sys.argv[2:])
     args = _parser().parse_args()
     try:
         value = _dispatch(args)
         if value is not None:
             print(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False))
+        if args.action == "preflight" and not value["passed"]:
+            return 1
         if args.action == "optimize" and any("reason" in d for d in value["decisions"]):
             return 1
         return 0

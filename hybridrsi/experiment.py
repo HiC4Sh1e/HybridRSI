@@ -165,6 +165,8 @@ def _run(task, base, output, timeout):
     argv = [part.replace("{python}", sys.executable).replace("{output}", str(output))
             for part in task["cmd"]]
     env = {**os.environ, **task.get("env", {})}
+    if "hybridinfer.bench" in argv and ("--device" not in argv or argv[argv.index("--device")+1]=="cpu"):
+        env.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD","0")
     with output.with_suffix(".log").open("wb") as log:
         proc = subprocess.run(argv, cwd=cwd, stdout=log, stderr=subprocess.STDOUT,
                               env=env, timeout=timeout, check=False)
@@ -224,8 +226,20 @@ def optimize(path, out=None, resume=False):
     decisions = []
     baseline, resumed_from = _incumbent(path, plan, scenario, resume)
     candidates = [t for t in plan["candidates"] if t is not baseline]
-    if not candidates:
-        candidates = [plan["baseline"]]
+    cycles = plan.get("cycles",1)
+    aa = plan.get("aa_pairs",0)
+    if type(cycles)!=int or cycles<1 or type(aa)!=int or (aa!=0 and aa<3):
+        raise ValueError("invalid cycles or aa_pairs")
+    def key(t):
+        return _digest([t["cmd"],t.get("env",{}),t.get("cwd","."),_source(t,path.parent)])
+    seen = set()
+    if resumed_from:
+        last = json.loads((scenario/"latest.json").read_text(encoding="utf8"))
+        if last.get("protocol")==[cycles,aa,attempts]:
+            seen.update(last.get("seen",[]))
+    seen.add(key(baseline))
+    candidates = [t for t in candidates if key(t) not in seen]
+    started = time.monotonic()
     anchor = None
     for idx, candidate in enumerate(candidates):
         receipt = {"name": candidate["name"], "hypothesis": candidate.get("hypothesis"),
@@ -233,11 +247,22 @@ def optimize(path, out=None, resume=False):
         try:
             versions = [_source(t, path.parent) for t in (baseline, candidate)]
             receipt["source_digests"] = versions
+            if key(candidate) in seen:
+                raise ValueError("duplicate candidate")
+            if "hybridinfer.bench" in candidate["cmd"]:
+                def strip_chunk(t):
+                    a=t["cmd"].copy()
+                    if "--prefill-chunk" in a:
+                        i=a.index("--prefill-chunk")
+                        del a[i:i+2]
+                    return a
+                if strip_chunk(candidate)==strip_chunk(baseline) and candidate["cmd"]!=baseline["cmd"]:
+                    raise ValueError("prefill-only change requires a TTFT benchmark, not decode TPOT")
             pairs = []
-            for repeat in range(attempts):
+            for repeat in range(aa+cycles*attempts):
                 pair = {}
                 for k in (range(2) if repeat % 2 == 0 else (1, 0)):
-                    task = (baseline, candidate)[k]
+                    task = baseline if repeat < aa else (baseline, candidate)[k]
                     target = folder / f"trial-{idx}-{repeat}-{k}.json"
                     pair[k] = _run(task, path.parent, target, timeout)
                     identity = _identity(pair[k], load_metrics(pair[k]))
@@ -252,7 +277,18 @@ def optimize(path, out=None, resume=False):
                 pairs.append((pair[0], pair[1]))
             if versions != [_source(t, path.parent) for t in (baseline, candidate)]:
                 raise ValueError("source changed during experiment")
-            receipt.update(evaluate(pairs, plan.get("gates", {})))
+            gates = dict(plan.get("gates",{}))
+            if aa:
+                noise = evaluate(pairs[:aa],gates)
+                bound=max(abs(x) for c in noise["cases"] for x in c["paired_ci95"])
+                receipt.update(aa_cases=noise["cases"],noise_floor=bound)
+                gates["min_gain"]=max(gates.get("min_gain",0),min(1,bound))
+            measured=pairs[aa:]
+            checks=[evaluate(measured[i:i+attempts],gates) for i in range(0,len(measured),attempts)]
+            receipt.update(evaluate(measured,gates))
+            receipt.update(cycles=checks,effective_gates=gates)
+            receipt["accepted"] &= all(c["accepted"] for c in checks)
+            seen.add(key(candidate))
         except (OSError, RuntimeError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as exc:
             receipt["reason"] = f"{type(exc).__name__}: {exc}"
         decisions.append(receipt)
@@ -266,6 +302,10 @@ def optimize(path, out=None, resume=False):
               "task_digest": _digest(recommended),
               "source_digest": winner["source_digests"][1] if winner else
               next((x["source_digests"][0] for x in decisions if x.get("source_digests")), None)}
+    result.update(seen=sorted(seen), protocol=[cycles,aa,attempts],
+                  source_digest=_source(recommended,path.parent),
+                  elapsed_s=time.monotonic()-started,
+                  status="evaluated" if candidates else "no_new_candidate")
     _write(folder / "result.json", result)
     # Retain one immutable result per campaign and index it by scenario.
     _write(scenario / "latest.json", result)

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="920" viewBox="0 0 1040 920">
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#466077"/></marker>
+<style>
+text{font-family:"Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:17px;fill:#172e44;text-anchor:middle}
+.title{font-size:27px;font-weight:bold}.label{font-weight:bold;font-size:20px}.small{font-size:15px;fill:#40556a}.edge{fill:none;stroke:#466077;stroke-width:2;marker-end:url(#arrow)}
+</style>
+</defs>
+<rect width="1040" height="920" fill="#fff"/>
+<text x="520" y="46" class="title">HybridRSI 模式 A · DeepSeek V4.1 TP8</text>
+<text x="520" y="78" class="small">获得租约并确认八卡空闲 → 加载 HybridInfer → 预填 → A/A 测量噪声</text>
+<rect x="22" y="112" width="452" height="644" rx="20" fill="#eff3ff"/>
+<rect x="566" y="112" width="452" height="644" rx="20" fill="#eaf7f4"/>
+<text x="248" y="154" class="label">外环 · 当前 Coding Agent</text>
+<text x="792" y="154" class="label">内环 · HybridRSI 测试进程</text><rect x="75" y="259" width="346" height="72" rx="11" fill="white" stroke="#758bd6"/><text x="248" y="290" font-weight="bold">持续监测 · 读取共享看板</text><text x="248" y="316" class="small">每 30 秒检查进度、心跳和待决策版本</text><rect x="75" y="369" width="346" height="72" rx="11" fill="white" stroke="#758bd6"/><text x="248" y="400" font-weight="bold">分析瓶颈 · 提出可验证假设</text><text x="248" y="426" class="small">关联热点、历史收益、源码与剩余时间</text><rect x="75" y="484" width="346" height="72" rx="11" fill="white" stroke="#758bd6"/><text x="248" y="515" font-weight="bold">try · 下发一项变更</text><text x="248" y="541" class="small">携带版本号、方案和原因</text><rect x="619" y="174" width="346" height="72" rx="11" fill="white" stroke="#42a58e"/><text x="792" y="205" font-weight="bold">按需采集八卡 profiling</text><text x="792" y="231" class="small">逐层事件、图回放、主机回传、接受率</text><rect x="619" y="284" width="346" height="72" rx="11" fill="white" stroke="#42a58e"/><text x="792" y="315" font-weight="bold">waiting · 发布证据和决策回执</text><text x="792" y="341" class="small">当前方案、卡间差异、TPOT、历史记录</text><rect x="619" y="484" width="346" height="72" rx="11" fill="white" stroke="#42a58e"/><text x="792" y="515" font-weight="bold">广播方案 · 切图 · 校验结果</text><text x="792" y="541" class="small">6 对筛选 → 8 对复核 · 含 P95 门槛</text><rect x="619" y="601" width="346" height="72" rx="11" fill="white" stroke="#42a58e"/><text x="792" y="632" font-weight="bold">通过则更新，失败则回退</text><text x="792" y="658" class="small">通过或连续第 3、5 次失败时重采</text><rect x="75" y="601" width="346" height="72" rx="11" fill="white" stroke="#758bd6"/><text x="248" y="632" font-weight="bold">next · 结束当前搜索</text><text x="248" y="658" class="small">预留完整请求和留出验证时间</text><path class="edge" d="M898 92V117H987V210H965"/><path class="edge" d="M792 246V284"/><path class="edge" d="M619 320H518V295H421"/><path class="edge" d="M248 331V369"/><path class="edge" d="M248 441V484"/><path class="edge" d="M421 405H445V307Q458 295 445 283V210H619"/><path class="edge" d="M421 520H619"/><path class="edge" d="M792 556V601"/><path class="edge" d="M965 637H993V228H965"/><path class="edge" d="M619 637H591V533Q578 520 591 507V344H619"/><path class="edge" d="M75 405H48V637H75"/><path class="edge" d="M248 673V792"/><text class="small" x="472" y="279">反馈</text><text class="small" x="506" y="390">profile 补采</text><text class="small" x="520" y="504">算子 / 流水深度</text>
+<text class="small" x="792" y="408">普通拒绝回传结果，沿用当前方案的采样</text>
+<text class="small" x="792" y="439">重新采样后，外环再次分析</text>
+<text x="248" y="726" class="small">每个筛选样本最多 20 次交互</text>
+<text x="792" y="726" class="small">等待超时或接到 stop 后退出</text>
+<rect x="45" y="792" width="950" height="90" rx="14" fill="#f3f5f8"/>
+<text x="520" y="828" class="label">最终配对对照 → 完整请求比对 → 留出样本验证</text>
+<text x="520" y="858" class="small">继续下一组样本，或记录结果并释放租约 · 超时与停止不计作验证通过</text>
+</svg>

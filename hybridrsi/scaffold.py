@@ -51,9 +51,9 @@ def create_workspace(path, engine=None):
             _copy_engine(Path(engine),root)
             factory,config = "hybridinfer.adapter:create", {"device":"cpu"}
             command = ["{python}", "-m", "hybridinfer.bench", "--lengths","128",
-                       "--batches","2","--output","{output}","--prefill-chunk"]
-            baseline,trial = command+["64"],command+["1024"]
-            hypothesis = "改变预填分块，检查解码时间和尾延迟能否重复改善"
+                       "--batches","2","--output","{output}"]
+            baseline,trial = command,command+["--packed"]
+            hypothesis = "固定批次复用 KV，检验稳态 TPOT 和尾延迟"
             matrix = [["repeat",128,2]]
         else:
             for f in ("adapter.py","bench.py"):
@@ -66,8 +66,8 @@ def create_workspace(path, engine=None):
         _json(root/"service.json",{"factory":factory,"config":config})
         _json(root/"optimization.json", {
             "scenario":{"factory":factory,"device":"cpu","matrix":matrix},
-            "pairs":4, "timeout_s":300,
-            "gates":{"required":matrix,"min_gain":0,"max_p95_growth":.05,
+            "pairs":4, "cycles":2 if engine else 1, "aa_pairs":4 if engine else 0, "timeout_s":300,
+            "gates":{"required":matrix,"min_gain":.02 if engine else 0,"max_p95_growth":.05,
                      "min_prefix_hit":.95 if engine else 0},
             "baseline":{"name":"reference","cmd":baseline},
             "candidates":[{"name":"trial","cmd":trial,"hypothesis":hypothesis}]})

@@ -1,5 +1,9 @@
 # HybridRSI
 
+让 Coding Agent 主持优化时，优先使用 [模式 A](MODE_A.md)。运行 `python -m hybridrsi agent --help` 查看监控、补采、提交、复核和停止命令。Agent 需保持会话并持续读取反馈直到终态。
+
+[DeepSeek TP8 反馈实验](RSI.md) 使用 campaign.py 采集设备计时，按热点和历史收益组合已编译的算子变体及流水深度。设置 RSI_AGENT=1 交由 Agent 决策，默认保留自动搜索。下方 optimize 命令用于静态计划。
+
 HybridRSI 是推理引擎的开发与实验框架。从一个可运行的最小引擎起步，用本地进程验证策略更新、状态迁移和回退，再通过配对实验选择下一轮基线。框架使用 Python 3.10+ 标准库，硬件与模型依赖由具体引擎提供。
 
 ## 等待设备时继续优化
@@ -37,7 +41,7 @@ python -m hybridrsi history work/boot/.hybridrsi
 python -m hybridrsi serve --root work/boot
 ```
 
-默认 CPU 计划执行 128 token 输入、batch 2、96% 目标前缀命中的重复序列。改变 prefill 分块作为对照，不预设 decode 会提速。`serve` 按行读取本地 JSON。启动时先输出一条状态，随后可粘贴以下请求。
+默认 CPU 计划执行 128 token 输入、batch 2、96% 目标前缀命中的重复序列。对比普通解码与 --packed。先做 4 对 A/A，再做 2 轮各 4 对独立 A/B。收益区间下界需超过 2% 与 A/A 绝对区间上界中的较大值，每轮及合并结果均需通过。旧计划默认不启用校准，设置 aa_pairs、cycles 开启。preflight 检查 CPU 实际计算，可加 --smi 检查管理接口。`serve` 按行读取本地 JSON。启动时先输出一条状态，随后可粘贴以下请求。
 
 ```jsonl
 {"op":"infer","request":{"token_ids":[1,2,3],"max_new_tokens":4}}
@@ -115,7 +119,7 @@ python -m hybridrsi optimize .hybridrsi/repeat/stage-1.json
 2. 基准写 UTF-8 JSON，根字段含 `model`、`device`、`passed`、`accuracy`、`results`。每项包含 `case`、`length`、`batch_size`、`tokens`、`tpot_ms`、`p95_ms`、`prefix_hit_rate`、`output_digest`、`passed`、`accuracy`。正确率要求 1，计数和时延必须为正。不同计时范围、输入摘要、命中率、提交 token 或输出摘要会阻断推荐。提供的 dtype、种子、拓扑和预热设置也参与一致性检查。
 3. 每个用例的收益为 `1 − 候选总 TPOT / 基线总 TPOT`。使用 2,000 次配对自助重采样，95% 区间下界必须高于 `min_gain`。p95 中位数增幅不得超过 `max_p95_growth`。`max_tpot_ms`、`max_p95_ms` 约束每轮绝对值，`min_prefix_hit` 限制实际命中率，`required` 固定完整用例集合。少量配对的区间只适合筛选。
 4. 全部用例通过后，按最差场景收益选择推荐。没有合格候选时保留基线。命令失败或证据无效时返回非零状态，纯性能门槛未通过时仍正常归档。查看 `decisions`、`rejections` 和 `reason`。
-5. 每次运行在 `.hybridrsi/<场景摘要>/<运行编号>/` 下保存计划、逐次日志、报告和决策。`--out` 可改根目录。`--resume` 仅在当前可信计划中找到同名、命令及源码摘要一致且门槛相同的方案时，沿用上次推荐并重新测量。候选集中只剩上一轮胜者时，回测原基线。没有自动修改部署。
+5. 每次运行在 `.hybridrsi/<场景摘要>/<运行编号>/` 下保存计划、逐次日志、报告和决策。`--out` 可改根目录。`--resume` 仅在当前可信计划中找到同名、命令及源码摘要一致且门槛相同的方案时，沿用上次推荐。协议相同时跳过已测版本，没有新候选返回 no_new_candidate。需要主动复测可省略 --resume。没有自动修改部署。
 
 ## 推理报告与综合时间线
 

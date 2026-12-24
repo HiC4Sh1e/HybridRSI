@@ -1,0 +1,11 @@
+--- a/hybridinfer/ds41_runtime.py
++++ b/hybridinfer/ds41_runtime.py
+@@ -245,7 +245,7 @@
+         while True:
+             # Queue a second round only when some active row will still need
+             # tokens even at maximum acceptance. Drain lookahead after EOS.
+-            while launched - step < 2:
++            while launched - step < min(2, max(1, int(request.get("depth", 2)))):
+                 pending = launched - step
+                 if not any(not ended and len(words) + pending * ROUNDS < limit
+                            for ended, words in zip(done, output)):
