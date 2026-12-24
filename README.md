@@ -2,11 +2,10 @@
 
 ## 在常驻进程中更换图内计算和草稿代码
 
-需要同步支持解码更新的 HybridInfer。以下命令从本仓根目录创建一个新工作区。先审核 [decode.py](examples/decode.py)，仅加载可信代码。
+需要同步支持解码更新的 HybridInfer。以下命令从本仓根目录创建一个新工作区。工作区自带 [decode.py](hybridrsi/templates/decode.py.tpl)，示范将锚点和草稿展开为连续的单步前向。另有[批量校验示例](examples/decode.py)。仅加载经过审核的可信代码。
 
 ```bash
 python -m hybridrsi init work/hot --engine ../HybridInfer
-cp examples/decode.py work/hot/decode.py
 python -m hybridrsi serve --root work/hot --timeout 180
 ```
 
@@ -25,7 +24,23 @@ Python 接口为 `Supervisor.apply_decode(path, probe)`、`undo_decode()` 和 `s
 
 候选文件必须位于引擎根目录内，提供返回 True 的 selftest 和至少一个可调用的 propose 或 verify。省略的函数恢复内置实现。draft_width 和 graph 省略时继承当前配置。探测可直接给请求，也可用上例格式附加 expected，传入 token 列表或含 token_ids 的结果。必须执行至少一轮验证。CPU 上更新文件的 graph=True 选择 torch.export，昇腾选择 TensorGraphs。构造参数仍沿用 cpu_trace 与 graph 的原设备限制。其他设备不支持开图。更新同步执行，探测期间暂停新请求，正在推理或变更时并发更新立即失败。示例用的 Python 代码与模型共享进程和权重，必须保持权重、全局注册和输入只读，无法隔离任意代码副作用。
 
-DS41 直调由外部 TP 启动器管理。每个 rank 可用 `hooks, digest = hybridrsi.load_decode(root, path)` 加载本地文件，再由协调器安排 `worker.apply_decode(hooks, digest, probe)` 和 `worker.undo_decode()`。这是单 rank 接口，禁止只向部分 rank 发送更新。需事先停止接收请求、核对所有 rank 自测、源码摘要与探测内容一致，同步执行并确认全部成功才恢复服务。若通信或探测中断，保持停服并按集群恢复流程处理。函数签名和限制见配套 HybridInfer README。
+升级已有工作区时先检查启动响应含 `decode`。旧工作区持有独立的引擎源码副本，需先用升级后的双仓另建工作区并启动一次。此后更新候选文件无需重新加载模型。探测会对其他宽度各执行一次普通前向，有验证钩子时临时备份本地小模型张量。首次使用其他宽度的图会再次校验。
+
+### DS41 直调的多进程切换
+
+外部启动器暂停收单，确保所有 rank 空闲，在每个 rank 的同一位置调用下列代码。使用与直调进程相同的默认分布式组。普通单进程 serve 不启动 TP8。
+
+```python
+from hybridrsi import update_ranks
+
+probe = dict(token_ids=prompt, max_new_tokens=8, dspark=True, ignore_eos=True)
+status = update_ranks(worker, root, "heads.py", probe)
+# All ranks run the same requests. For one-level undo, call on every rank.
+restored = update_ranks(worker, undo=True)
+```
+
+[heads.py](examples/heads.py) 需要已加载 DSpark 和 Ascend 图环境。协调器核对文件、探测、当前版本、前缀、已解析的钩子及图模式，并在探测期间逐轮核对主机可见输出。全部成功后再恢复收单。仅支持确定性、只读且保持原 TP 集合通信顺序的函数。若某进程退出、设备故障或集合通信中断，停止整组服务并按集群流程重建。普通探测失败可以保留原版本。CPU Gloo 测试只覆盖控制流程，实际 HCCL 和 NPUGraph 仍需设备验收。
+
 
 ## CPU 单请求四模式自检
 

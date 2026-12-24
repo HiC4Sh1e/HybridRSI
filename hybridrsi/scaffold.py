@@ -82,6 +82,17 @@ def create_workspace(path, engine=None):
             "服务控制面从标准输入接受每行一个 JSON 请求。示例为 "
             "`{\"op\":\"infer\",\"request\":{\"token_ids\":[1,2,3],\"max_new_tokens\":4}}`。"
             "仅加载可信代码，切换设备时同时检查服务配置和实验计划。\n",encoding="utf8")
+        if engine and (root/"hybridinfer/models/local_verify.py").is_file():
+            (root/"decode.py").write_text(_template("decode.py"), encoding="utf8")
+            with (root/"README.md").open("a", encoding="utf8") as notes:
+                notes.write(
+                    "\n## 在同一进程内试用解码更新\n\n"
+                    "确认启动响应含 `decode`，先审查 `decode.py`。在上面的 serve 会话中逐行发送，"
+                    "核对每次响应的 `ok`、进程号、图重放和草稿数。CPU 使用 torch.export。\n\n"
+                    '```jsonl\n{"op":"infer","request":{"token_ids":[1,2,1,2],"max_new_tokens":8}}\n'
+                    '{"op":"apply_decode","path":"decode.py","probe":{"token_ids":[1,2,1,2],"max_new_tokens":8}}\n'
+                    '{"op":"infer","request":{"token_ids":[1,2,1,2],"max_new_tokens":8}}\n'
+                    '{"op":"undo_decode"}\n{"op":"exit"}\n```\n')
         # On Windows a reader can temporarily lock files in a newly staged tree.
         for attempt in range(6):
             try:

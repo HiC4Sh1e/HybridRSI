@@ -4,6 +4,8 @@
 
 Supervisor 和 JSONL 支持 apply_decode、undo_decode、status.decode。按文件内容加载候选，分别保留普通策略与解码撤销记录。新增可信样例和同进程探测、重捕获、并发拒绝、重启及回滚测试。DS41 的 load_decode 只负责本 rank 的源码加载和自测。
 
+工作区自动生成可修改的验证图和草稿样例，配套 update_ranks 协调 DS41 直调进程。运行 tests/test_decode_workspace.py 复核 CPU 工作区，配套引擎的 test_rank_control.py 使用双进程 Gloo 与合成目标。未验证设备图、实际权重与 HCCL。
+
 ## 2026-12-24 · 图与投机的执行证据
 
 新增 local-decode 四模式输出对照。DS41 验收增加逐请求计数与累计回放记录的一致性检查，并在启动分布式作业前检查八张可见设备。
