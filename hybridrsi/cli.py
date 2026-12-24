@@ -52,6 +52,11 @@ def _parser():
     p.add_argument("plan", type=Path)
     p.add_argument("--out", type=Path)
     p.add_argument("--resume", action="store_true", help="challenge the previous recommendation")
+    p = sub.add_parser("cycle", help="review a scenario or optimize plan using local evidence")
+    p.add_argument("campaign", type=Path)
+    p.add_argument("--history", type=Path, help="existing optimize output root")
+    p.add_argument("--upstream", type=Path, default=Path("../upstream"))
+    p.add_argument("--waiting", action="store_true", help="prepare CPU work while waiting for devices")
     p = sub.add_parser("history", help="read recent evidence for all scenarios")
     p.add_argument("root", type=Path, help="directory of experiments (.hybridrsi)")
     p.add_argument("--limit", type=int, default=10)
@@ -84,6 +89,12 @@ def _dispatch(args):
         return serve(service_spec(args.root, args.factory, args.config), args.timeout)
     if args.action == "optimize":
         return optimize(args.plan, args.out, args.resume)
+    if args.action == "cycle":
+        from .campaign import plan
+        return plan(json.loads(args.campaign.read_text(encoding="utf-8-sig")),
+                    base=args.campaign.resolve().parent,
+                    history=args.history or args.campaign.resolve().parent/".hybridrsi",
+                    upstream=args.upstream, waiting=args.waiting)
     if args.action == "history":
         if args.limit <= 0:
             raise ValueError("limit must be positive")

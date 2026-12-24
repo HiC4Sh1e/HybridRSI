@@ -35,6 +35,7 @@ CATALOG = {
         "mindie_agent/sim/runtime_advisor.py": "simulation model placement 推演 部署",
     },
     "HybridRSI": {
+        "skills/outer-loop/SKILL.md": "outer loop waiting evidence failure gate review 证据 等待 外环 复盘",
         "skills/ascend-build/SKILL.md": "skill port model build ascend 昇腾 构建",
         "skills/hot-restart/SKILL.md": "skill restart hot swap rollback 热重启 回退",
         "skills/continuous-optimization/SKILL.md": "skill slo tpot optimize 验收 优化",

@@ -2,6 +2,12 @@
 
 HybridRSI 是推理引擎的开发与实验框架。从一个可运行的最小引擎起步，用本地进程验证策略更新、状态迁移和回退，再通过配对实验选择下一轮基线。框架使用 Python 3.10+ 标准库，硬件与模型依赖由具体引擎提供。
 
+## 等待设备时继续优化
+
+从 `python -m hybridrsi cycle examples/campaign.json --waiting` 开始。该命令只读本地文件，输出 CPU 工作清单、可比失败场景、各候选的下一步和知识来源。无需启动设备。实际运行时换成自己的实验计划，例如 `python -m hybridrsi cycle work/tiny/optimization.json --waiting`。用 `--history` 指定实验根目录，用 `--upstream` 指向已同步源码。
+
+按[外环操作手册](hybridrsi/skills/outer-loop/SKILL.md)复现失败样例，核验知识适用条件，执行 CPU 测试并记录本轮变更。资源可用后按原有实验计划完成实测。复盘工具不会执行历史命令或替换基线。
+
 ## 从空目录跑通
 
 在仓库根目录运行。也可先 `python -m pip install -e .` 并在其他目录调用。工作区目标必须是新路径。
@@ -11,6 +17,7 @@ python -m hybridrsi init work/tiny
 python -m hybridrsi smoke work/tiny
 python -m hybridrsi optimize work/tiny/optimization.json
 python -m hybridrsi history work/tiny/.hybridrsi
+python -m hybridrsi cycle work/tiny/optimization.json --waiting
 python -m hybridrsi optimize work/tiny/optimization.json --resume
 ```
 

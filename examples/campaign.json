@@ -1,0 +1,48 @@
+{
+  "scenario": {
+    "model": "DeepSeek-V4.1-Flash-1017",
+    "device": "Ascend950DT",
+    "topology": "TP8",
+    "dtype": "bf16",
+    "case": "repeat-and-mixed",
+    "batches": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "lengths_k": [
+      6,
+      16,
+      64,
+      128,
+      256,
+      512
+    ],
+    "output_tokens": [
+      64,
+      32768
+    ],
+    "timing": "fixed-replays-and-requests"
+  },
+  "gates": {
+    "min_gain": 0,
+    "min_prefix_hit": 0.95,
+    "max_p95_growth": 0.05
+  },
+  "topics": [
+    "scaling",
+    "quality",
+    "prefix"
+  ],
+  "candidates": [
+    {
+      "name": "attention",
+      "hypothesis": "将普通 Attention 的部分归约与下一槽重叠，核对通信等待和逐包输出。"
+    },
+    {
+      "name": "moe",
+      "hypothesis": "合并两槽通信，保持专家计算与求和次序。"
+    }
+  ]
+}
