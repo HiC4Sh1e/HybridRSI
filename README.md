@@ -25,7 +25,7 @@ python -m hybridrsi cycle work/tiny/optimization.json --waiting
 python -m hybridrsi optimize work/tiny/optimization.json --resume
 ```
 
-使用 `timeline` 生成的 HTML、Markdown 和 CSV 会同时展示 TPOT、ITL 分位数、每包有效输出数以及可选的投机接受率。输入格式与计时边界见[证据手册](hybridrsi/skills/evidence/SKILL.md)。
+使用 `timeline` 生成的 HTML、Markdown 和 CSV 会同时展示 TPOT、首 token 后的平均每轮耗时 ITL、逐 token 交付间隔分位数、每包有效输出数以及可选的投机接受率。输入格式与计时边界见[证据手册](hybridrsi/skills/evidence/SKILL.md)。
 
 工作区包含 `adapter.py`、`bench.py`、`service.json`、`policy.py` 和 `optimization.json`。示例用小型整数输出层逐 token 贪心生成，对比稠密与预打包稀疏乘加。`smoke` 实际执行推理、策略更新与撤销、切换进程、回退原代，检查输出、前缀命中和进程身份。这个示例只证明工程流程。
 

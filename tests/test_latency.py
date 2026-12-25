@@ -6,6 +6,9 @@ class Delivery(TestCase):
     def test_arrival_amortization_and_clipped_last_round(self):
         row = dict(ttft_ms=5.,packets=[[11.,6],[17.,2]],draft_width=5,kept=[6,5])
         m = delivery_metrics([row])
+        self.assertEqual(m["itl_ms"],6)
+        self.assertFalse(m["itl_estimated"])
+        self.assertEqual(m["tokens_per_round"],4)
         self.assertEqual(m["itl_samples"],8)
         self.assertEqual(m["itl_mean_ms"],1.5)
         self.assertEqual(m["amortized_itl_mean_ms"],1.5)
@@ -26,6 +29,17 @@ class Delivery(TestCase):
         self.assertEqual(m["itl_p95_ms"],3)
         self.assertEqual(m["itl_p50_ms"],2)
         self.assertIsNone(m["raw_acceptance"])
+
+    def test_merged_packets_use_verification_count_and_pool_by_round(self):
+        row = dict(ttft_ms=4.,packets=[[14.,4]],decode_rounds=2)
+        other = dict(ttft_ms=1.,packets=[[3.,2]],decode_rounds=1)
+        m = delivery_metrics([row,other])
+        self.assertEqual(m["itl_ms"],4.)
+        self.assertEqual(m["decode_rounds"],3)
+        self.assertFalse(m["itl_estimated"])
+        self.assertTrue(delivery_metrics([dict(ttft_ms=1.,packets=[[3.,2]])])["itl_estimated"])
+        with self.assertRaises(ValueError):
+            delivery_metrics([dict(row,decode_rounds=0)])
 
     def test_inconsistent_credits_and_time(self):
         row = dict(ttft_ms=10.,packets=[[11.,2],[12.,1]],draft_width=5,kept=[2,2])

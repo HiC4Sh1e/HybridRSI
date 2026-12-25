@@ -25,7 +25,8 @@ def delivery_metrics(rows):
     """Pool real intervals. All timestamps are in ms relative to the same request origin."""
     arrival, amortized, gaps = [], [], []
     active = intervals = accepted = proposed = raw_accepted = 0
-    zero = 0
+    zero = rounds = 0
+    estimated = False
     coverage = set()
     for row in rows:
         last = row["ttft_ms"]
@@ -35,7 +36,13 @@ def delivery_metrics(rows):
             if (type(width) is not int or width<1 or not isinstance(kept,list)
                     or len(kept)!=len(packets)):
                 raise ValueError("invalid speculation metadata")
+        count_rounds = row.get("decode_rounds", len(packets))
+        if (type(count_rounds) is not int or count_rounds < 0 or bool(count_rounds) != bool(packets)
+                or width is not None and count_rounds != len(packets)):
+            raise ValueError("invalid decode round count")
         if packets:
+            estimated |= row.get("itl_estimated", "decode_rounds" not in row and width is None)
+            rounds += count_rounds
             coverage.add(width)
         for i,(time,count) in enumerate(packets):
             dt = time-last
@@ -60,7 +67,10 @@ def delivery_metrics(rows):
                 proposed += width
     if len(coverage)>1:
         raise ValueError("inconsistent speculation metadata across requests")
-    return dict(itl_samples=intervals, packet_count=active,
+    return dict(itl_ms=sum(dt for dt, _ in gaps)/rounds if rounds else None,
+                decode_rounds=rounds, itl_estimated=estimated,
+                tokens_per_round=intervals/rounds if rounds else None,
+                itl_samples=intervals, packet_count=active,
                 speculation_width=next(iter(coverage),None),
                 zero_itl_fraction=zero/intervals if intervals else None,
                 emitted_per_packet=intervals/active if active else None,

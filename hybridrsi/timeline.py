@@ -72,7 +72,7 @@ def _request(t, r):
                 packets=[[ts-start, n] for ts,n in r["packets"]],
                 input_digest=r.get("input_digest"), output_digest=r.get("output_digest"),
                 reference_digest=r.get("reference_digest"))
-    for k in ("draft_width","kept"):
+    for k in ("draft_width","kept","decode_rounds"):
         if k in r:
             request[k] = r[k]
     request.update(delivery_metrics([request]))
@@ -215,7 +215,8 @@ def _markdown(data):
     for r in matrix:
         stats.append(f"| {_md(r['case'])} | {r['batch']} | {_md(r['arm'])} | {r['reps']} | "
                      f"{r['min_hit']:.3%} | {fmt(r['ttft_ms'])} | {fmt(r['p95_ms'])} | "
-                     f"{fmt(r['tpot_ms'])} | {fmt(r['itl_p50_ms'])} | {fmt(r['itl_p95_ms'])} | "
+                     f"{fmt(r['tpot_ms'])} | {'≈' if r['itl_estimated'] else ''}{fmt(r['itl_ms'])} | "
+                     f"{fmt(r['itl_p50_ms'])} | {fmt(r['itl_p95_ms'])} | "
                      f"{fmt(r['itl_p99_ms'])} | {fmt(r['amortized_itl_p95_ms'])} | "
                      f"{fmt(r['acceptance'])} | {fmt(r['emitted_per_packet'])} | "
                      f"{fmt(r['decode_tps'])} | {fmt(r['e2e_tps'])} | "

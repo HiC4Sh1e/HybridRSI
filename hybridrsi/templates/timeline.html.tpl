@@ -28,10 +28,10 @@ summary{cursor:pointer;font-weight:600;margin:10px 0}#runbar{margin:0 0 16px}#tr
 <div class="legend" id="leg"></div><div id="plot" class="scroll" style="max-height:910px"></div><div id="means" class="scroll"></div>
 <p id="insight" class="notice"></p>
 <div id="sensitivity" hidden>
-<h3>接受率变化对平均 ITL 的影响</h3>
+<h3>接受率变化对 TPOT 的影响</h3>
 <div class="bar"><label>假设草稿接受率　<input id="alpha" type="range" min="0" max="100" value="80" step="1"> <output id="rate"></output></label></div>
 <div id="forecast" class="scroll"></div>
-<p>估算平均 ITL = 实测平均包间隔 ÷（1 + 草稿宽度 × 假设接受率）。假设每轮时长固定、输出足够长，忽略末包裁剪与批尾等待。实际负载会改变计算与通信时长，估算值仅用于分析敏感性。</p>
+<p>估算 TPOT = 实测 ITL ÷（1 + 草稿宽度 × 假设接受率）。假设每轮时长固定、输出足够长，忽略末包裁剪与批尾等待。实际负载会改变计算与通信时长，估算值仅用于分析敏感性。</p>
 </div>
 <details><summary>展开全部场景的方案对比时间线</summary><div class="scroll" id="atlas"></div></details>
 </section>
@@ -39,8 +39,8 @@ summary{cursor:pointer;font-weight:600;margin:10px 0}#runbar{margin:0 0 16px}#tr
 <div class="bar"><label>汇总　<select id="agg"><option value="">多轮平均</option><option value="median_">多轮中位数</option></select></label>
 <label>筛选批量　<select id="bs"></select></label><label>对比指标　<select id="metric"></select></label><a id="mx">下载矩阵 CSV</a></div>
 <div id="chart" class="scroll"></div><div id="matrix" class="scroll"></div>
-<h3>ITL 分布与投机解码</h3>
-<p>按主机收到预测包的时刻重建，同一包内的相邻 token 间隔为 0。分摊 ITL 将等待均摊给该包实际输出的 token。按正式轮次合并间隔，排除首 token 等待。接受率按活跃轮提出的草稿数计算，末包按有效输出截断。缺原始草稿计数时显示 —。时间单位为 ms，客户端传输和缓冲另计。</p>
+<h3>解码轮耗时与投机接受率</h3>
+<p>ITL 按首 token 后的解码总耗时除以活跃解码轮数，单位为 ms/轮。≈ 表示缺少轮数，按主机收到的包数估计。逐 token 交付间隔与逐包均摊间隔另列，前者对同包 token 记零，后者把包间等待均摊到实际输出。预热不参与汇总。</p>
 <div id="itls" class="scroll"></div>
 <p class="muted">点击任意行切换到对应综合时间线。延迟收益为基线减去候选后除以基线，红底表示输出或状态核验失败。P95 使用所有正式请求的最近秩。</p></section>
 <section><h2>全程回放与逐批明细</h2><div id="duration"></div><div id="overview" class="scroll"></div>
@@ -114,16 +114,16 @@ function scene(){
  function forecast(){
   let alpha=+$("alpha").value/100;
   $("rate").textContent=pct(alpha);
-  $("forecast").innerHTML=tab("方案|原始接受率|每包实际输出|实测包间隔 ms|实测平均 ITL ms|假设每轮输出|估算平均 ITL ms",samples.map(t=>{
+  $("forecast").innerHTML=tab("方案|原始接受率|每包实际输出|实测 ITL ms/轮|实测 TPOT ms|假设每轮输出|估算 TPOT ms",samples.map(t=>{
     let tokens=1+t.speculation_width*alpha;
-    return tr([nameOf(t.arm),pct(t.raw_acceptance),F(t.emitted_per_packet,3),F(t.packet_gap_mean_ms,3),F(t.itl_mean_ms,4),F(tokens,2),F(t.packet_gap_mean_ms/tokens,4)])
+    return tr([nameOf(t.arm),pct(t.raw_acceptance),F(t.emitted_per_packet,3),F(t.itl_ms,3),F(t.itl_mean_ms,4),F(tokens,2),F(t.itl_ms/tokens,4)])
   }))
  }
  $("alpha").oninput=forecast;
  if(samples.length)forecast();
  let lines=rows.flatMap(t=>$("view").value=="all"?t.slots.map(r=>({...r,caption:nameOf(r.arm)+"　"+r.slot+" · "+label(r.length)})):[merged(t)]);
  $("plot").innerHTML=strip(lines);
- $("means").innerHTML=tab("方案|轮次|平均等待|自身预填|就绪后等待|首 token|末 token|TPOT|端到端吞吐|错位 / 输出",rows.map(t=>{let r=merged(t);return tr([nameOf(t.arm),t.reps,F(r.wait_ms),F(r.prefill_ms),F(r.join_ms),F(r.ttft_ms),F(r.last_ms),F(t.tpot_ms,4),F(t.e2e_tps),t.errors+" / "+t.tokens],t.bad_batches?'class="bad"':"")}));
+ $("means").innerHTML=tab("方案|轮次|平均等待|自身预填|就绪后等待|首 token|末 token|TPOT|ITL ms/轮|端到端吞吐|错位 / 输出",rows.map(t=>{let r=merged(t);return tr([nameOf(t.arm),t.reps,F(r.wait_ms),F(r.prefill_ms),F(r.join_ms),F(r.ttft_ms),F(r.last_ms),F(t.tpot_ms,4),(t.itl_estimated?"≈":"")+F(t.itl_ms,4),F(t.e2e_tps),t.errors+" / "+t.tokens],t.bad_batches?'class="bad"':"")}));
  let best=rows.filter(t=>!t.bad_batches).sort((a,b)=>a.ttft_ms-b.ttft_ms)[0];
  let fast=rows.filter(t=>!t.bad_batches&&t.tpot_ms!=null).sort((a,b)=>a.tpot_ms-b.tpot_ms)[0];
  $("insight").textContent=best?caption(best)+"　正式轮次未报告偏差的方案中，"+(fast?nameOf(fast.arm)+" 的平均 TPOT 最低，为 "+F(fast.tpot_ms,4)+" ms。":"")+nameOf(best.arm)+" 的平均 TTFT 最低，为 "+F(best.ttft_ms)+" ms。请求自身预填之外的时间占 "+pct(1-merged(best).prefill_ms/best.ttft_ms)+"。":"当前场景的候选均有异常，需先核对原始结果。"
@@ -143,8 +143,8 @@ function matrix(){
   content+=tx(0,y+13,caption(t)+" · "+nameOf(t.arm))+rect(190,y,w,16,t.bad_batches?"#bf5244":palette[arms.indexOf(t.arm)%palette.length],nameOf(t.arm)+" "+F(t[col],4),attr)+tx(205+w,y+13,F(t[col],3));
   return tr([caption(t),nameOf(t.arm),pct(t.min_hit),F(t[prefix+"ttft_ms"]),pct(1-t[prefix+"ttft_ms"]/r[prefix+"ttft_ms"]),F(t.p95_ms),F(t[prefix+"tpot_ms"],4),t.tpot_ms&&r.tpot_ms?pct(1-t[prefix+"tpot_ms"]/r[prefix+"tpot_ms"]):"—",F(t[prefix+"prefill_tps"]),F(t[prefix+"decode_tps"]),F(t[prefix+"e2e_tps"]),t.errors+" / "+t.tokens,t.bad_batches],attr+(t.bad_batches?' class="bad"':""))
  }));$("chart").innerHTML=svg(content,rows.length*23+4)
- $("itls").innerHTML=tab("场景|方案|间隔数|ITL 均值|P50|P95|P99|最大|零间隔|分摊 P95|包间隔 P95|每包输出|有效接受率|未裁剪接受率",rows.map(t=>tr([
-    caption(t),nameOf(t.arm),t.itl_samples,F(t.itl_mean_ms,4),F(t.itl_p50_ms,3),F(t.itl_p95_ms,3),F(t.itl_p99_ms,3),F(t.itl_max_ms,3),
+ $("itls").innerHTML=tab("场景|方案|轮数|ITL ms/轮|每轮输出|间隔数|逐 token 均值|P50|P95|P99|最大|零间隔|分摊 P95|包间隔 P95|每包输出|有效接受率|未裁剪接受率",rows.map(t=>tr([
+    caption(t),nameOf(t.arm),t.decode_rounds,(t.itl_estimated?"≈":"")+F(t.itl_ms,4),F(t.tokens_per_round,3),t.itl_samples,F(t.itl_mean_ms,4),F(t.itl_p50_ms,3),F(t.itl_p95_ms,3),F(t.itl_p99_ms,3),F(t.itl_max_ms,3),
     t.zero_itl_fraction==null?"—":pct(t.zero_itl_fraction),F(t.amortized_itl_p95_ms,4),F(t.packet_gap_p95_ms,3),
     F(t.emitted_per_packet,3),t.acceptance==null?"—":pct(t.acceptance),t.raw_acceptance==null?"—":pct(t.raw_acceptance)
  ])))
@@ -158,7 +158,7 @@ const failed=t=>t.bad_ranks||t.bad_states||t.errors||Object.keys(t.state_diff).l
 const desc=t=>"#"+t.serial+" · "+nameOf(t.phase)+" · "+caption(t)+" · "+nameOf(t.arm)+" · R"+t.rep;
 function show(t){
  if(!t)return;current=t;$("trial").value=t.serial;
- $("batch").innerHTML='<h3>'+esc(desc(t))+'</h3><p class="'+(failed(t)?"bad":"muted")+'">提交于 '+F(t.begin/1000,4)+' s　耗时 '+F(t.elapsed_ms)+' ms　捕获 '+t.captured+' 张图　输出异常卡数 '+t.bad_ranks+'　状态异常卡数 '+t.bad_states+'　差异字段 '+esc(Object.keys(t.state_diff).join("、")||"—")+'</p><div class="scroll">'+strip(t.rows.map(r=>({...r,caption:"槽 "+r.slot+" · "+label(r.length)})),true)+'</div><div class="scroll">'+tab("槽位|模板|长度|命中|等待|自身预填|就绪后等待|首 token|末 token|TPOT|ITL P95|ITL P99|分摊 P95|每包输出|接受率|输出|错位",t.rows.map(r=>tr([r.slot,r.sequence,r.length,r.hits,F(r.wait_ms),F(r.prefill_ms),F(r.join_ms),F(r.ttft_ms),F(r.last_ms),F(r.tokens>1?r.decode_ms/(r.tokens-1):null,4),F(r.itl_p95_ms,3),F(r.itl_p99_ms,3),F(r.amortized_itl_p95_ms,4),F(r.emitted_per_packet,3),r.acceptance==null?'—':pct(r.acceptance),r.tokens,r.errors],r.errors?'class="bad"':'')))+'</div><details><summary>分块与解码包到达时刻</summary><div class="scroll">'+tab("槽位|事件|序号|距提交 ms|实际 token 数",t.rows.flatMap(r=>["chunks","packets"].flatMap(k=>r[k].map(([x,n],i)=>tr([r.slot,k=="chunks"?"预填块":"返回包",i+1,F(x,4),n])))))+'</div></details>';
+ $("batch").innerHTML='<h3>'+esc(desc(t))+'</h3><p class="'+(failed(t)?"bad":"muted")+'">提交于 '+F(t.begin/1000,4)+' s　耗时 '+F(t.elapsed_ms)+' ms　捕获 '+t.captured+' 张图　输出异常卡数 '+t.bad_ranks+'　状态异常卡数 '+t.bad_states+'　差异字段 '+esc(Object.keys(t.state_diff).join("、")||"—")+'</p><div class="scroll">'+strip(t.rows.map(r=>({...r,caption:"槽 "+r.slot+" · "+label(r.length)})),true)+'</div><div class="scroll">'+tab("槽位|模板|长度|命中|等待|自身预填|就绪后等待|首 token|末 token|TPOT|ITL ms/轮|逐 token P95|逐 token P99|分摊 P95|每包输出|接受率|输出|错位",t.rows.map(r=>tr([r.slot,r.sequence,r.length,r.hits,F(r.wait_ms),F(r.prefill_ms),F(r.join_ms),F(r.ttft_ms),F(r.last_ms),F(r.tokens>1?r.decode_ms/(r.tokens-1):null,4),(r.itl_estimated?"≈":"")+F(r.itl_ms,4),F(r.itl_p95_ms,3),F(r.itl_p99_ms,3),F(r.amortized_itl_p95_ms,4),F(r.emitted_per_packet,3),r.acceptance==null?'—':pct(r.acceptance),r.tokens,r.errors],r.errors?'class="bad"':'')))+'</div><details><summary>分块与解码包到达时刻</summary><div class="scroll">'+tab("槽位|事件|序号|距提交 ms|实际 token 数",t.rows.flatMap(r=>["chunks","packets"].flatMap(k=>r[k].map(([x,n],i)=>tr([r.slot,k=="chunks"?"预填块":"返回包",i+1,F(x,4),n])))))+'</div></details>';
  document.querySelectorAll("#list tr[data-id]").forEach(el=>el.classList.toggle("sel",+el.dataset.id==t.serial))
 }
 function filter(){
