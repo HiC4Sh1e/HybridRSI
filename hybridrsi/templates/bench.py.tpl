@@ -18,14 +18,14 @@ def main():
     latencies = []
     outputs = []
     for i in range(24):
-        request = {"token_ids":[(i+j)%32 for j in range(32)],"max_new_tokens":32}
+        request = {"token_ids":[(i+j)%32 for j in range(32)],"max_new_tokens":1024}
         before = time.perf_counter_ns()
         result = engine.infer(request)["token_ids"]
         latencies.append((time.perf_counter_ns()-before)/1e6/len(result))
-        if result != reference.infer(request)["token_ids"]:
+        if len(result) != 1024 or result != reference.infer(request)["token_ids"]:
             raise RuntimeError("greedy outputs diverged")
         outputs.extend(result)
-    row = dict(case="tiny", length=32, batch_size=1, tokens=len(outputs),
+    row = dict(case="tiny", length=32, batch_size=1, tokens=len(outputs), output_tokens=1024,
                accuracy=1, passed=True, prefix_hit_rate=0,
                output_digest=sha256(bytes(outputs)).hexdigest(),
                tpot_ms=sum(latencies)/len(latencies),p95_ms=sorted(latencies)[22])

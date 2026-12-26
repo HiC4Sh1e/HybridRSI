@@ -22,6 +22,7 @@ class RuntimeTests(unittest.TestCase):
 
     def test_bootstrap_only_into_new_directory(self):
         report = smoke(self.root)
+        self.assertEqual(len(report["token_ids"]), 1024)
         self.assertEqual(report["restored_hits"], 3)
         self.assertEqual(report["rollback"]["generation"], 3)
         with self.assertRaises(FileExistsError):

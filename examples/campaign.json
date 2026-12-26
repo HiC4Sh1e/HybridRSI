@@ -20,7 +20,7 @@
       512
     ],
     "output_tokens": [
-      64,
+      1024,
       32768
     ],
     "timing": "fixed-replays-and-requests"

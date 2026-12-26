@@ -33,7 +33,7 @@ def plans(engine, device, case, length=None, traces=None):
     def task(mode):
         cmd = ["{python}", "-m", "hybridinfer.bench", "--device", device, "--batches",
                ",".join(map(str, sizes)), "--warmup", "1", "--reps", "3",
-               "--decode-tokens", "32", "--decode-block", "1", "--output", "{output}", *args]
+               "--decode-tokens", "1023", "--decode-block", "1", "--output", "{output}", *args]
         if mode != "eager":
             cmd.append("--graph")
         if mode == "packed":
@@ -42,7 +42,7 @@ def plans(engine, device, case, length=None, traces=None):
                 "require_graph": mode != "eager"}
 
     for i, (baseline, candidate) in enumerate([("eager", "graph"), ("graph", "packed")]):
-        yield {"scenario": {"device": device, "required": required, "stage": i},
+        yield {"scenario": {"device": device, "required": required, "output_tokens": 1024, "stage": i},
                "pairs": 4, "timeout_s": 300,
                "gates": {"min_gain": 0, "min_prefix_hit": 0.95, "max_p95_growth": 0.05,
                          "required": required},

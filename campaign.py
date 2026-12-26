@@ -8,6 +8,13 @@ from hybridrsi.control import Board, aggregate, tp_plan
 from time import perf_counter as clock
 
 
+def requested_output(case):
+    count = case["output"]
+    if type(count) is not int or count < 1:
+        raise ValueError("expected positive AgentX output tokens")
+    return max(1024, count)
+
+
 def proxy(c):
     out = []
     for h in c["hash_ids"]:
@@ -123,7 +130,8 @@ def main():
                 tag = "%d-%s-%d" % (epoch, c["split"], c["target"])
                 ids = proxy(c)
                 sig = digest(ids)
-                log("case", tag=tag, n=n, hit=c["hit"], input_digest=sig)
+                log("case", tag=tag, n=n, hit=c["hit"], input_digest=sig,
+                    trace_output=c.get("trace_output", c["output"]), output_tokens=requested_output(c))
                 start = clock()
                 w.pin(ids[: c["hit"]])
                 sync()
@@ -351,14 +359,17 @@ def main():
                     answer = w.infer(
                         dict(
                             token_ids=ids,
-                            max_new_tokens=c["output"],
+                            max_new_tokens=requested_output(c),
                             plan=backend.ensure(plan),
                             depth=plan.depth,
-                        )
+                        ),
+                        ignore_eos=True,
                     )
                     sync()
                     secs = clock() - t
                     seq = answer["token_ids"]
+                    if len(seq) != requested_output(c):
+                        raise RuntimeError("incomplete fixed-output request")
                     if reference is None:
                         reference = seq
                     log(

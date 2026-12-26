@@ -51,7 +51,7 @@ def create_workspace(path, engine=None):
             _copy_engine(Path(engine),root)
             factory,config = "hybridinfer.adapter:create", {"device":"cpu"}
             command = ["{python}", "-m", "hybridinfer.bench", "--lengths","128",
-                       "--batches","2","--output","{output}"]
+                       "--batches","2","--decode-tokens","1023","--output","{output}"]
             baseline,trial = command,command+["--packed"]
             hypothesis = "固定批次复用 KV，检验稳态 TPOT 和尾延迟"
             matrix = [["repeat",128,2]]
@@ -65,7 +65,7 @@ def create_workspace(path, engine=None):
             matrix = [["tiny",32,1]]
         _json(root/"service.json",{"factory":factory,"config":config})
         _json(root/"optimization.json", {
-            "scenario":{"factory":factory,"device":"cpu","matrix":matrix},
+            "scenario":{"factory":factory,"device":"cpu","matrix":matrix,"output_tokens":1024},
             "pairs":4, "cycles":2 if engine else 1, "aa_pairs":4 if engine else 0, "timeout_s":300,
             "gates":{"required":matrix,"min_gain":.02 if engine else 0,"max_p95_growth":.05,
                      "min_prefix_hit":.95 if engine else 0},
@@ -105,7 +105,7 @@ def service_spec(root, factory=None, config=None):
 
 def smoke(root, timeout=120):
     """Exercise actual requests across policy change, restart and rollback."""
-    request = {"token_ids":[1,2,3],"max_new_tokens":4}
+    request = {"token_ids":[1,2,3],"max_new_tokens":1024}
     with Supervisor(service_spec(root),timeout) as s:
         old = s.status()
         expected = s.infer(request)["token_ids"]

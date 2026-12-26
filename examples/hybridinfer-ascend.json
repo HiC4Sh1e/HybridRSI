@@ -5,6 +5,7 @@
     "lengths_k": [6, 16, 64, 128, 256, 512],
     "batches": [2, 4, 8],
     "case": "repeat",
+    "output_tokens": 1024,
     "prefix_hit_rate": 0.96
   },
   "pairs": 4,
@@ -25,13 +26,13 @@
   "baseline": {
     "name": "eager",
     "cwd": "../../HybridInfer",
-    "cmd": ["{python}","-m","hybridinfer.bench","--device","npu:0","--lengths","6k,16k,64k,128k,256k,512k","--batches","2,4,8","--prefix-hit-rate","0.96","--decode-block","1","--output","{output}"]
+    "cmd": ["{python}","-m","hybridinfer.bench","--device","npu:0","--lengths","6k,16k,64k,128k,256k,512k","--batches","2,4,8","--prefix-hit-rate","0.96","--decode-tokens","1023","--decode-block","1","--output","{output}"]
   },
   "candidates": [{
     "name": "graph",
     "hypothesis": "图重放减少解码调度耗时",
     "cwd": "../../HybridInfer",
-    "cmd": ["{python}","-m","hybridinfer.bench","--device","npu:0","--lengths","6k,16k,64k,128k,256k,512k","--batches","2,4,8","--prefix-hit-rate","0.96","--decode-block","1","--output","{output}","--graph"],
+    "cmd": ["{python}","-m","hybridinfer.bench","--device","npu:0","--lengths","6k,16k,64k,128k,256k,512k","--batches","2,4,8","--prefix-hit-rate","0.96","--decode-tokens","1023","--decode-block","1","--output","{output}","--graph"],
     "require_graph": true
   }]
 }

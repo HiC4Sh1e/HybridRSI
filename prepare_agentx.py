@@ -30,7 +30,7 @@ with src.open("rb") as f:
         key=(k,i%2)
         if key in choices and abs(choices[key]["n"]-k)<=abs(n-k):continue
         choices[key]=dict(target=k,split="screen" if i%2==0 else "holdout",trace=i,request=j,
-            n=n,hit=hit,output=r["out"],block=block,hash_ids=ids)
+            n=n,hit=hit,trace_output=r["out"],output=max(1024,r["out"]),block=block,hash_ids=ids)
 expected=src.with_name("SHA256SUMS").read_text().split()[0]
 if expected!=h.hexdigest():raise ValueError("wrong trace checksum")
 summary=dict(sha256=expected,traces=traces,requests=rows,selected=len(choices))

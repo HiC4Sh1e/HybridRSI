@@ -7,9 +7,24 @@ from examples.decode_plans import plans
 
 
 class DecodePlans(unittest.TestCase):
+    def test_agentx_output_preserves_long_requests_and_source(self):
+        from campaign import requested_output
+        for n in (1, 32, 64, 1023, 1024, 1025, 32768):
+            case = {"output": n}
+            self.assertEqual(requested_output(case), max(1024, n))
+            self.assertEqual(case["output"], n)
+        for n in (0, -1, None, 64.5, True):
+            with self.assertRaises(ValueError):
+                requested_output({"output": n})
+
     def test_two_paired_stages(self):
         a, b = plans(Path("."), "npu:1", "repeat")
         self.assertEqual(len(a["gates"]["required"]), 24)
+        for item in (a,b):
+            self.assertEqual(item["scenario"]["output_tokens"], 1024)
+            for task in (item["baseline"], *item["candidates"]):
+                cmd = task["cmd"]
+                self.assertEqual(int(cmd[cmd.index("--decode-tokens")+1])+1, 1024)
         self.assertEqual(a["candidates"][0], b["baseline"])
         self.assertNotIn("--graph", a["baseline"]["cmd"])
         self.assertNotIn("--packed", b["baseline"]["cmd"])

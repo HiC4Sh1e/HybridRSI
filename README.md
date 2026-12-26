@@ -6,6 +6,14 @@
 
 HybridRSI 是推理引擎的开发与实验框架。从一个可运行的最小引擎起步，用本地进程验证策略更新、状态迁移和回退，再通过配对实验选择下一轮基线。框架使用 Python 3.10+ 标准库，硬件与模型依赖由具体引擎提供。
 
+## 测试输出长度
+
+新测试的输出下限为每个请求 **1K（1024 个 token，含首 token）**。预热、参考、正式测量和精度探针采用相同约定。多批次按每个请求计算，原有 32K 等长输出保留。输出上限属于调用方的测试配置，在线请求仍可以更短。
+
+- 用 `examples/decode_plans.py` 生成计划时，`--decode-tokens 1023` 表示首 token 之后再交付 1023 个。计划中 `output_tokens` 表示总数。
+- AgentX 实验保留 `trace_output` 记录原始长度。`prepare_agentx.py` 和 `campaign.py` 在回放时把短请求补到 1024，并核验实际长度。输入、缓存命中和原始 trace 不变。
+- 固定长度的生成请求忽略提前 EOS。不能交付目标长度的请求应单独记录失败。设备算子微测的回放次数、接口单测和服务调用示例独立于输出长度。旧结果保留原标记，重新测量同长度基线后再比较。
+
 ## 等待设备时继续优化
 
 从 `python -m hybridrsi cycle examples/campaign.json --waiting` 开始。该命令只读本地文件，输出 CPU 工作清单、可比失败场景、各候选的下一步和知识来源。无需启动设备。实际运行时换成自己的实验计划，例如 `python -m hybridrsi cycle work/tiny/optimization.json --waiting`。用 `--history` 指定实验根目录，用 `--upstream` 指向已同步源码。
