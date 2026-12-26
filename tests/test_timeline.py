@@ -47,6 +47,13 @@ class TimelineTest(unittest.TestCase):
         self.assertEqual([s["length"] for s in one["slots"]], [100,200])
         self.assertEqual(one["matrix"][0]["decode_tps"], 800)
 
+    def test_reject_inconsistent_output_length_with_same_digest(self):
+        rows = sample()
+        event = rows[-1]["rows"][0]
+        event.update(tokens=1024, packets=[[event["last"], 1023]])
+        with self.assertRaisesRegex(ValueError, "output length"):
+            summarize(rows)
+
     def test_bad_inputs(self):
         for change in (dict(input_digest="new"), dict(reference_digest="new", output_digest="new"),
                        dict(output_digest="unexpected"), dict(errors=1), dict(sequence=12),

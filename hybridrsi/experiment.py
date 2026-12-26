@@ -67,9 +67,9 @@ def load_metrics(value):
 def _identity(report, rows):
     # Input fingerprint, precision and topology may be supplied by the runner.
     fields = ("model", "device", "dtype", "topology", "seed", "torch_version",
-              "decode_tokens", "decode_block", "warmup", "reps")
+              "output_tokens", "decode_tokens", "decode_block", "warmup", "reps")
     ranks = ("tokens", "output_digest", "prefix_hit_rate", "input_digest", "timing_scope",
-             "input_lengths", "prefix_hits", "checked_tokens")
+             "input_lengths", "prefix_hits", "checked_tokens", "output_tokens")
     return _digest([[report.get(k) for k in fields],
                     [[key, [r.get(k) for k in ranks]] for key, r in sorted(rows.items())]])
 

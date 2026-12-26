@@ -131,10 +131,10 @@ def summarize(events, *, baseline=None):
         if t["captured"]:
             raise ValueError("capture in a formal repetition")
         key = (t["case"], t["batch"])
-        signature = [(r["length"],r["hits"],r["sequence"],r["input_digest"],r["reference_digest"])
+        signature = [(r["length"],r["hits"],r["sequence"],r["tokens"],r["input_digest"],r["reference_digest"])
                      for r in t["rows"]]
         if identities.setdefault(key, signature) != signature:
-            raise ValueError("input, cache or reference drift within comparison")
+            raise ValueError("input, cache, output length or reference drift within comparison")
         groups[key+(t["arm"],)].append(t)
     if not groups:
         raise ValueError("no formal samples")
