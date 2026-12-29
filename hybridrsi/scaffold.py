@@ -49,7 +49,10 @@ def create_workspace(path, engine=None):
         root.mkdir()
         if engine:
             _copy_engine(Path(engine),root)
-            factory,config = "hybridinfer.adapter:create", {"device":"cpu"}
+            if (root/"hybridinfer/backends/cpu/local.py").is_file():
+                factory,config = "hybridinfer:create", {"model":"local","backend":"cpu","hardware":"cpu"}
+            else:
+                factory,config = "hybridinfer.adapter:create", {"device":"cpu"}
             command = ["{python}", "-m", "hybridinfer.bench", "--lengths","128",
                        "--batches","2","--decode-tokens","1023","--output","{output}"]
             baseline,trial = command,command+["--packed"]
@@ -110,7 +113,7 @@ def smoke(root, timeout=120):
         old = s.status()
         expected = s.infer(request)["token_ids"]
         if len(expected) != request["max_new_tokens"]:
-            raise WorkerError("smoke expected four committed tokens")
+            raise WorkerError("smoke expected 1024 committed tokens")
         def verify():
             response = s.infer(request)
             if response["token_ids"] != expected:

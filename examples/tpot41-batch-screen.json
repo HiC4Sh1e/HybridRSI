@@ -1,0 +1,103 @@
+{
+  "scenario": {
+    "model": "DeepSeek-V4.1-Flash-1017",
+    "device": "Ascend950DT",
+    "topology": "TP8",
+    "dtype": "bf16",
+    "revision": "ds41-scale-stock-e61fedf",
+    "timing": "post_first_delivery",
+    "output_tokens": 1024
+  },
+  "pairs": 3,
+  "timeout_s": 1800,
+  "gates": {
+    "required": [
+      [
+        "mixed",
+        524288,
+        2
+      ],
+      [
+        "mixed",
+        524288,
+        4
+      ],
+      [
+        "mixed",
+        524288,
+        8
+      ]
+    ],
+    "min_gain": 0.01,
+    "min_prefix_hit": 0.95,
+    "max_p95_growth": 0.05
+  },
+  "offline": {
+    "profile": "batch",
+    "margin": 0.012,
+    "cases": [
+      {
+        "case": "mixed",
+        "lengths": [
+          6144,
+          524288
+        ]
+      },
+      {
+        "case": "mixed",
+        "lengths": [
+          6144,
+          524288,
+          16384,
+          262144
+        ]
+      },
+      {
+        "case": "mixed",
+        "lengths": [
+          6144,
+          524288,
+          16384,
+          262144,
+          65536,
+          131072,
+          524288,
+          6144
+        ]
+      }
+    ]
+  },
+  "baseline": {
+    "name": "stock",
+    "simulation": {
+      "plan": "stock"
+    }
+  },
+  "candidates": [
+    {
+      "name": "moe",
+      "hypothesis": "估算各层 MoE 缩短 10% 后的解码收益。",
+      "simulation": {
+        "factors": {
+          "moe": 0.9
+        }
+      }
+    },
+    {
+      "name": "index",
+      "hypothesis": "估算 L20 索引缩短 30% 后的解码收益。",
+      "simulation": {
+        "factors": {
+          "L20.indexed": 0.7
+        }
+      }
+    },
+    {
+      "name": "tuned",
+      "hypothesis": "比较有历史同形状配对记录的整图策略。",
+      "simulation": {
+        "plan": "tuned"
+      }
+    }
+  ]
+}

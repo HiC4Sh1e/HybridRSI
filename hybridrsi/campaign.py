@@ -7,6 +7,7 @@ from .experiment import _digest, _source
 from .knowledge import lookup
 
 LESSONS = {
+    "simulation": ("simulation calibration CPU 仿真 校准", "先用 CPU 核对前端，再用仿真排序。按实测接受轨迹复算，保留最后一对检查误差。"),
     "memory": ("kv cache memory", "区分加载、建图、页池和解码分配失败。对齐各卡可用量与进程内统计。"),
     "startup": ("restart reload", "合并同构建的常驻回放。冷启动、构建切换和故障恢复单独运行。"),
     "quality": ("gate evaluate", "先复核路由、逐包接受数和输出，再测速度。记录最小失败输入与回退。"),
@@ -96,6 +97,8 @@ def plan(spec, *, history=None, upstream=Path("../upstream"), waiting=False, bas
     if not isinstance(scenario,dict) or not scenario:
         raise ValueError("nonempty scenario required")
     tags = set(spec.get("topics", [])) | {"startup"}
+    if "offline" in spec:
+        tags.add("simulation")
     if not tags <= LESSONS.keys():
         raise ValueError("unknown knowledge topic")
     history = _history(history, scenario, spec.get("gates", {}))
@@ -143,6 +146,7 @@ def plan(spec, *, history=None, upstream=Path("../upstream"), waiting=False, bas
     if any("execution" in r["tags"] for r in history):
         cpu.insert(0,"先修复执行失败并核对环境。失败不作为性能回归。")
     if waiting:
+        cpu.insert(0, "优先用 HybridInfer local/cpu 验证输出、命中、分块和重启。可信的 offline 计划可加 --engine 执行检查和仿真。")
         cpu.append("保留实验副本，单独验证候选变更，交接时附上失败样例、代码版本和待测矩阵。")
     return dict(mode="cpu-only" if waiting else "review", scenario=scenario, cpu=cpu,
                 candidates=work, history=history, lessons=_knowledge(tags,upstream),

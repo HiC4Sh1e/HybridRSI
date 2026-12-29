@@ -16,6 +16,17 @@ HybridRSI 是推理引擎的开发与实验框架。从一个可运行的最小�
 
 ## 等待设备时继续优化
 
+在任意设备等待阶段，使用 [HybridInfer CPU 验证、仿真筛选和实测校准流程](OFFLINE.md)。下列命令只运行 CPU。需要一个带 CPU 后端的可信 [HybridInfer](https://github.com/HiC4Sh1e/HybridInfer/tree/a45ed0be1944ed73af1a9aa14afacfd1eee8f768) 源码目录和它的 CPU 依赖。
+
+```console
+python -m hybridrsi cycle examples/tpot41-cycle.json --waiting --engine ../HybridInfer
+python -m hybridrsi cycle examples/tpot41-batch-screen.json --waiting --engine ../HybridInfer
+```
+
+第一份计划包含可执行的单请求设备对照，第二份计划只做多批方案排序。输出中 `offline.screen` 指向冻结报告，`offline.queue` 是可进入设备验证的优先候选。拿到设备资源后按[操作步骤](OFFLINE.md)复测。框架自动用有效的配对数据校准下一轮预测，保留每版误差和回退依据。上线决策只使用正式测量。
+
+### 只读复盘
+
 从 `python -m hybridrsi cycle examples/campaign.json --waiting` 开始。该命令只读本地文件，输出 CPU 工作清单、可比失败场景、各候选的下一步和知识来源。无需启动设备。实际运行时换成自己的实验计划，例如 `python -m hybridrsi cycle work/tiny/optimization.json --waiting`。用 `--history` 指定实验根目录，用 `--upstream` 指向已同步源码。
 
 按[外环操作手册](hybridrsi/skills/outer-loop/SKILL.md)复现失败样例，核验知识适用条件，执行 CPU 测试并记录本轮变更。资源可用后按原有实验计划完成实测。复盘工具不会执行历史命令或替换基线。
@@ -49,7 +60,7 @@ python -m hybridrsi history work/boot/.hybridrsi
 python -m hybridrsi serve --root work/boot
 ```
 
-默认 CPU 计划执行 128 token 输入、batch 2、96% 目标前缀命中的重复序列。对比普通解码与 --packed。先做 4 对 A/A，再做 2 轮各 4 对独立 A/B。收益区间下界需超过 2% 与 A/A 绝对区间上界中的较大值，每轮及合并结果均需通过。旧计划默认不启用校准，设置 aa_pairs、cycles 开启。preflight 检查 CPU 实际计算，可加 --smi 检查管理接口。`serve` 按行读取本地 JSON。启动时先输出一条状态，随后可粘贴以下请求。
+新版本 HybridInfer 的 `service.json` 默认使用 `hybridinfer:create` 和 `local/cpu`。旧源码继续使用原有适配器。导入工作区的静态 CPU 计划和上述 TP8 设备计划分开运行。默认 CPU 计划执行 128 token 输入、batch 2、96% 目标前缀命中的重复序列。对比普通解码与 --packed。先做 4 对 A/A，再做 2 轮各 4 对独立 A/B。收益区间下界需超过 2% 与 A/A 绝对区间上界中的较大值，每轮及合并结果均需通过。旧计划默认不启用校准，设置 aa_pairs、cycles 开启。preflight 检查 CPU 实际计算，可加 --smi 检查管理接口。`serve` 按行读取本地 JSON。启动时先输出一条状态，随后可粘贴以下请求。
 
 ```jsonl
 {"op":"infer","request":{"token_ids":[1,2,3],"max_new_tokens":4}}

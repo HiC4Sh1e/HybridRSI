@@ -55,11 +55,23 @@ def _parser():
     p.add_argument("plan", type=Path)
     p.add_argument("--out", type=Path)
     p.add_argument("--resume", action="store_true", help="challenge the previous recommendation")
+    p.add_argument("--screen", type=Path, help="frozen waiting-stage CPU and simulation report")
+    p.add_argument("--engine", type=Path, help="trusted HybridInfer source root used in screening")
+    p.add_argument("--device-ready", action="store_true", help="confirm the requested device resources are available")
+    p.add_argument("--include-uncertain", action="store_true", help="also measure unresolved small gains")
+    p = sub.add_parser("calibrate", help="recheck paired device evidence or rehearse on archived TP8 data")
+    p.add_argument("plan",type=Path)
+    p.add_argument("--screen",type=Path,required=True)
+    p.add_argument("--engine",type=Path,required=True)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--evidence",type=Path,help="screened optimize evidence directory")
+    source.add_argument("--archive",action="store_true",help="read-only historical main29 rehearsal")
     p = sub.add_parser("cycle", help="review a scenario or optimize plan using local evidence")
     p.add_argument("campaign", type=Path)
     p.add_argument("--history", type=Path, help="existing optimize output root")
     p.add_argument("--upstream", type=Path, default=Path("../upstream"))
     p.add_argument("--waiting", action="store_true", help="prepare CPU work while waiting for devices")
+    p.add_argument("--engine",type=Path,help="run fixed CPU checks and simulations using this trusted checkout")
     p = sub.add_parser("history", help="read recent evidence for all scenarios")
     p.add_argument("root", type=Path, help="directory of experiments (.hybridrsi)")
     p.add_argument("--limit", type=int, default=10)
@@ -93,13 +105,25 @@ def _dispatch(args):
     if args.action == "serve":
         return serve(service_spec(args.root, args.factory, args.config), args.timeout)
     if args.action == "optimize":
-        return optimize(args.plan, args.out, args.resume)
+        return optimize(args.plan, args.out, args.resume, engine=args.engine, screen=args.screen,
+                        device_ready=args.device_ready, include_uncertain=args.include_uncertain)
+    if args.action == "calibrate":
+        from .feedback import calibrate, rehearse
+        if args.archive:
+            return rehearse(args.plan,args.engine,args.screen)
+        return calibrate(args.plan,args.engine,args.screen,args.evidence)
     if args.action == "cycle":
         from .campaign import plan
-        return plan(json.loads(args.campaign.read_text(encoding="utf-8-sig")),
-                    base=args.campaign.resolve().parent,
-                    history=args.history or args.campaign.resolve().parent/".hybridrsi",
-                    upstream=args.upstream, waiting=args.waiting)
+        base = args.campaign.resolve().parent
+        history = args.history or base/".hybridrsi"
+        spec = json.loads(args.campaign.read_text(encoding="utf-8-sig"))
+        review = plan(spec, base=base, history=history, upstream=args.upstream, waiting=args.waiting)
+        if args.engine:
+            if not args.waiting or "offline" not in spec:
+                raise ValueError("CPU execution requires --waiting and a plan with offline cases")
+            from .offline import screen
+            review["offline"] = screen(args.campaign,args.engine,history,review)
+        return review
     if args.action == "history":
         if args.limit <= 0:
             raise ValueError("limit must be positive")

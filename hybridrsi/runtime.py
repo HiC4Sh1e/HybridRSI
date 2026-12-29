@@ -62,7 +62,10 @@ def _worker(pipe, spec):
         sys.path.insert(0, str(root))
         sys.dont_write_bytecode = True
         sys.pycache_prefix = str(root / ".hybridrsi" / f"pycache-{os.getpid()}")
-        if spec.factory == "hybridinfer.adapter:create" and spec.config.get("device") == "cpu":
+        if spec.factory == "hybridinfer:create" and spec.config.get("backend") == "cpu":
+            os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
+            os.environ.setdefault("OMP_NUM_THREADS","1")
+        elif spec.factory == "hybridinfer.adapter:create" and spec.config.get("device") == "cpu":
             os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
         module, name = spec.factory.split(":", 1)
         engine = getattr(importlib.import_module(module), name)(spec.config)

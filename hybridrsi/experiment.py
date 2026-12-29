@@ -183,8 +183,13 @@ def _source(task, base):
     files = {p for g in globs for p in cwd.glob(g)
              if p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(cwd)
              and not any(x.startswith(".") for x in p.relative_to(cwd).parts)}
-    return _digest({p.relative_to(cwd).as_posix(): sha256(p.read_bytes()).hexdigest()
-                    for p in files})
+    def fingerprint(p):
+        data = p.read_bytes()
+        # A screened experiment may move between Windows and Linux checkouts.
+        if "simulation" in task and p.suffix in (".py", ".h", ".asc", ".cpp", ".json", ".toml"):
+            data = data.replace(b"\r\n", b"\n")
+        return sha256(data).hexdigest()
+    return _digest({p.relative_to(cwd).as_posix():fingerprint(p) for p in files})
 
 
 def _incumbent(path, plan, scenario, resume):
@@ -202,12 +207,27 @@ def _incumbent(path, plan, scenario, resume):
     return fallback, None
 
 
-def optimize(path, out=None, resume=False):
+def optimize(path, out=None, resume=False, *, engine=None, screen=None, device_ready=False,
+             include_uncertain=False):
     """Run trusted local commands, archive failures, and publish a recommendation."""
     path = Path(path).resolve()
     plan = json.loads(path.read_text(encoding="utf-8-sig"))
     root = Path(out).resolve() if out else path.parent / ".hybridrsi"
     spec = plan["scenario"]
+    screened = "offline" in plan
+    if screened:
+        from .offline import handoff, load_screen, shapes
+        from .feedback import calibrate, validate, same_acceptance, fingerprint
+        if not (screen and engine and device_ready) or resume:
+            raise ValueError("screened plan requires --screen, --engine and --device-ready without --resume")
+        engine,screen = Path(engine).resolve(strict=True), Path(screen).resolve(strict=True)
+        chosen, expected = handoff(path,engine,screen,plan,include_uncertain)
+        if out is None:
+            root = screen.parents[3]
+        measurements = {}
+        builds = {}
+    elif engine or screen or device_ready or include_uncertain:
+        raise ValueError("screen controls require an offline plan")
     if not isinstance(spec, dict) or not spec or not plan["candidates"]:
         raise ValueError("scenario and candidates required")
     attempts = plan.get("pairs", 4)
@@ -225,7 +245,7 @@ def optimize(path, out=None, resume=False):
     shutil.copyfile(path, folder / "plan.json")
     decisions = []
     baseline, resumed_from = _incumbent(path, plan, scenario, resume)
-    candidates = [t for t in plan["candidates"] if t is not baseline]
+    candidates = chosen if screened else [t for t in plan["candidates"] if t is not baseline]
     cycles = plan.get("cycles",1)
     aa = plan.get("aa_pairs",0)
     if type(cycles)!=int or cycles<1 or type(aa)!=int or (aa!=0 and aa<3):
@@ -261,10 +281,26 @@ def optimize(path, out=None, resume=False):
             pairs = []
             for repeat in range(aa+cycles*attempts):
                 pair = {}
+                observed = {}
                 for k in (range(2) if repeat % 2 == 0 else (1, 0)):
                     task = baseline if repeat < aa else (baseline, candidate)[k]
                     target = folder / f"trial-{idx}-{repeat}-{k}.json"
+                    if screened:
+                        trial_env = dict(task.get("env",{}), HYBRIDINFER_ROOT=str(engine),
+                                         HYBRIDRSI_TRIAL=folder.name+"/"+target.stem,
+                                         HYBRIDRSI_CASES=json.dumps(shapes(plan)),
+                                         HYBRIDRSI_OUTPUT_TOKENS=str(spec["output_tokens"]))
+                        task = dict(task,env=trial_env)
                     pair[k] = _run(task, path.parent, target, timeout)
+                    if screened:
+                        observed[k] = validate(plan,task["name"],pair[k],target)
+                        build = pair[k]["build_id"]
+                        if builds.setdefault(task["name"],build)!=build:
+                            raise ValueError("native build changed during experiment")
+                        if (task["name"] in expected and
+                                fingerprint(build,observed[k])!=expected[task["name"]]):
+                            raise ValueError("build or token digests changed; update scenario.revision")
+                        measurements[target.name] = _digest(pair[k])
                     identity = _identity(pair[k], load_metrics(pair[k]))
                     if spec.get("device", pair[k]["device"]) != pair[k]["device"]:
                         raise ValueError("benchmark device does not match the scenario")
@@ -274,7 +310,11 @@ def optimize(path, out=None, resume=False):
                     if anchor and identity != anchor:
                         raise ValueError("benchmark changed across trials")
                     anchor = identity
+                if screened:
+                    same_acceptance(observed[0],observed[1])
                 pairs.append((pair[0], pair[1]))
+            if screened:
+                load_screen(path,engine,screen,json.loads(path.read_text(encoding="utf-8-sig")))
             if versions != [_source(t, path.parent) for t in (baseline, candidate)]:
                 raise ValueError("source changed during experiment")
             gates = dict(plan.get("gates",{}))
@@ -306,7 +346,13 @@ def optimize(path, out=None, resume=False):
                   source_digest=_source(recommended,path.parent),
                   elapsed_s=time.monotonic()-started,
                   status="evaluated" if candidates else "no_new_candidate")
+    if screened:
+        result.update(screen=screen.stem, measurement_digests=measurements, builds=builds)
     _write(folder / "result.json", result)
     # Retain one immutable result per campaign and index it by scenario.
     _write(scenario / "latest.json", result)
+    if screened and any("reason" not in d for d in decisions):
+        result["calibration"] = calibrate(path,engine,screen,folder)
+        _write(folder / "result.json", result)
+        _write(scenario / "latest.json", result)
     return {"evidence": str(folder), **result}

@@ -37,3 +37,12 @@ python -m unittest discover -s tests
 - 多批吞吐不增长时检查每轮接受 token 和逐槽执行次数。一次图回放可能仍按槽串行计算。先分离 Attention、MoE、通信轮询，再做单项消融。并行等待和父阶段不能相加。
 - 两路 MoE 合并后，短输出摘要可能保持一致而逐包控制字段已变化。比较同路由、部分重叠、独立路由三组，并在完整模型复核。保留不一致的负例。
 - 优先复用兼容模型和图以减少重复初始化。分开测量独立进程、同一进程的常驻回放、带预填的真实请求。前缀预算、实际命中、吞吐和 TPOT 各自留证。
+
+## HybridInfer 等待阶段
+
+等待任意设备时冻结在途副本，先运行 `python -m hybridrsi cycle examples/tpot41-cycle.json --waiting --engine ../HybridInfer`。实际项目换成已审查的 offline 计划。只读复盘可省略 --engine。等待阶段不执行计划的 cmd。模式 A 的 waiting 是等待决策，不能搁置已有 watch。操作示例见仓库 OFFLINE.md。
+
+1. CPU 优先核对逐请求参考与批量输出、每槽实际命中、未完成预填的恢复和错误输入。发现失败先修复并留下反例，不能凭仿真跳过。
+2. 阅读 offline.ranking。以最差场景的降幅安排设备验证，标明假设、证据版本和可证伪条件。没有对应实现的算子系数只能作为实验设计。某些未测长度或策略需要先补测。
+3. 资源就绪后从可信计划执行 `python -m hybridrsi optimize PLAN --screen REPORT --engine ENGINE --device-ready`。核对报告的来源和队列，先完成在途任务。只在明确需要辨别小收益时加入 --include-uncertain。检查 decision、calibration 和 feedback，保留失败和留出误差。
+4. 每轮后重新执行 cycle。只有同轮、同条件下测过的基线和候选才能用修正后的比例排序。只有一侧取得实测时，两侧统一用原始仿真，避免把基线变慢误认为新候选优化。
