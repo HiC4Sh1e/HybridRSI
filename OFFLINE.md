@@ -90,7 +90,7 @@ python -m hybridrsi cycle "$PLAN" --waiting --engine "$ENGINE"
 - 在标准 [optimize 报告](hybridrsi/experiment.py)基础上，返回 `kind=npu_measurement`、本次 `trial_id`、任务 `arm`、可复核的 `build_id`、`warmup≥1`、`reps=1` 和场景中的模型、设备、拓扑、精度、版本、输出长度。记录 `passed`、`accuracy` 和各组 `results`。参考执行器额外保存原始 JSONL 和摘要，并核对启动前后的引擎源码和动态库指纹。
 - 每组提供 `case`、`length`、`batch_size`、`input_lengths`、`prefix_hits`、`prefix_hit_rate`、输入输出摘要、`output_tokens`、`checked_tokens`、`tokens`、`timing_scope=post_first_delivery`、`tpot_ms`、`itl_ms`、`p95_ms` 和逐槽 `accepted_steps`。其中 checked_tokens 包含首 token，tokens 统计首 token 之后的总交付数。P95 是主机逐 token 交付间隔的尾部指标，ITL 为首 token 后平均每轮耗时。
 - 固定批每个槽都保留完整图轮数。每轮录入末包裁剪前的原始草稿接受数 0 至 5。只统计该槽仍需要交付的轮，最慢槽须恰好用完整个轨迹。检查 `ITL × 有效轮数总和 = TPOT × 首 token 后实际交付总数`。只提供接受率均值不足以校验这个关系。
-- 示例执行器只覆盖 B1 重复序列、1K 输出和 128 未命中尾长。多批或 32K 可使用同一验证协议，需提供对应的可信测量程序。接入不同模型、硬件或精度前应建立新的成本来源与验证范围。
+- [完整矩阵](MATRIX.md)提供 B1 重复序列、B2/4/8 等长与混合批、32K 长输出的设备执行器，固定每槽 128 未命中尾长。接入不同模型、硬件或精度前应建立新的成本来源与验证范围。
 
 ## 4. 反馈如何影响下一轮
 

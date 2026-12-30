@@ -1,0 +1,56 @@
+{
+  "scenario": {
+    "model": "DeepSeek-V4.1-Flash-1017",
+    "device": "Ascend950DT",
+    "topology": "TP8",
+    "dtype": "bf16",
+    "revision": "4a145135-batch-stock-vs-flow-wire-v19",
+    "timing": "post_first_delivery",
+    "output_tokens": 32768,
+    "matrix": "long-mixed"
+  },
+  "pairs": 3,
+  "timeout_s": 1800,
+  "gates": {
+    "required": [["mixed", 524288, 2], ["mixed", 524288, 4], ["mixed", 524288, 8]],
+    "min_gain": 0.01,
+    "min_prefix_hit": 0.95,
+    "max_p95_growth": 0.05
+  },
+  "offline": {
+    "profile": "batch",
+    "cpu": {
+      "packed_decode": true,
+      "prefill_chunk": 4096
+    },
+    "margin": 0.01,
+    "cases": [
+      {"case": "mixed", "lengths": [6144, 524288]},
+      {"case": "mixed", "lengths": [6144, 524288, 16384, 262144]},
+      {"case": "mixed", "lengths": [6144, 524288, 16384, 262144, 65536, 131072, 524288, 6144]}
+    ]
+  },
+  "baseline": {
+    "name": "stock",
+    "simulation": {
+      "plan": "stock"
+    },
+    "cmd": ["{python}", "hybridrsi/tp8_batch.py", "stock", "{output}"],
+    "sources": ["hybridrsi/tp8.py", "hybridrsi/tp8_batch.py"],
+    "cwd": "..",
+    "require_graph": true
+  },
+  "candidates": [
+    {
+      "name": "tuned",
+      "simulation": {
+        "plan": "tuned"
+      },
+      "cmd": ["{python}", "hybridrsi/tp8_batch.py", "tuned", "{output}"],
+      "sources": ["hybridrsi/tp8.py", "hybridrsi/tp8_batch.py"],
+      "cwd": "..",
+      "require_graph": true,
+      "hypothesis": "固定工作量和投机轨迹，在相同分页池上对比双路 MoE、Attention 重叠及长序列 V19 索引的组合收益。"
+    }
+  ]
+}

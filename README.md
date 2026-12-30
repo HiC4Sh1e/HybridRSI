@@ -23,7 +23,9 @@ python -m hybridrsi cycle examples/tpot41-cycle.json --waiting --engine ../Hybri
 python -m hybridrsi cycle examples/tpot41-batch-screen.json --waiting --engine ../HybridInfer
 ```
 
-第一份计划包含可执行的单请求设备对照，第二份计划只做多批方案排序。输出中 `offline.screen` 指向冻结报告，`offline.queue` 是可进入设备验证的优先候选。拿到设备资源后按[操作步骤](OFFLINE.md)复测。框架自动用有效的配对数据校准下一轮预测，保留每版误差和回退依据。上线决策只使用正式测量。
+**实测整套矩阵** 请使用[多批和长输出执行指南](MATRIX.md)。其中四份独立计划覆盖 6K 至 512K、B1/2/4/8、混合输入和 32K 长输出。报告导出会核对原始记录、预热、逐请求交付和校准版本。
+
+以上两条示例命令中，第一份计划包含可执行的单请求设备对照，第二份计划只做多批方案排序。输出中 `offline.screen` 指向冻结报告，`offline.queue` 是可进入设备验证的优先候选。拿到设备资源后按[操作步骤](OFFLINE.md)复测。框架自动用有效的配对数据校准下一轮预测，保留每版误差和回退依据。上线决策只使用正式测量。
 
 ### 只读复盘
 

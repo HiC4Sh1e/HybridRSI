@@ -1,0 +1,57 @@
+{
+  "scenario": {
+    "model": "DeepSeek-V4.1-Flash-1017",
+    "device": "Ascend950DT",
+    "topology": "TP8",
+    "dtype": "bf16",
+    "revision": "fa1531f-capacity526848-vs-94dc242",
+    "timing": "post_first_delivery",
+    "output_tokens": 1024,
+    "matrix": "single"
+  },
+  "pairs": 3,
+  "timeout_s": 1800,
+  "gates": {
+    "required": [["repeat", 524288, 1], ["repeat", 262144, 1], ["repeat", 131072, 1], ["repeat", 65536, 1], ["repeat", 16384, 1], ["repeat", 6144, 1]],
+    "min_gain": 0.01,
+    "min_prefix_hit": 0.95,
+    "max_p95_growth": 0.05
+  },
+  "offline": {
+    "profile": "single",
+    "cpu": {
+      "packed_decode": true,
+      "prefill_chunk": 4096
+    },
+    "margin": 0.01,
+    "cases": [
+      {"case": "repeat", "lengths": [524288]},
+      {"case": "repeat", "lengths": [262144]},
+      {"case": "repeat", "lengths": [131072]},
+      {"case": "repeat", "lengths": [65536]},
+      {"case": "repeat", "lengths": [16384]},
+      {"case": "repeat", "lengths": [6144]}
+    ]
+  },
+  "baseline": {
+    "name": "capacity",
+    "simulation": {
+      "plan": "local"
+    },
+    "cmd": ["{python}", "hybridrsi/tp8.py", "capacity", "{output}"],
+    "sources": ["hybridrsi/tp8.py"],
+    "cwd": ".."
+  },
+  "candidates": [
+    {
+      "name": "optimized",
+      "hypothesis": "从 128K 起共享候选键，逐组核验 TPOT、接受轨迹与交付尾延迟。",
+      "simulation": {
+        "plan": "default"
+      },
+      "cmd": ["{python}", "hybridrsi/tp8.py", "optimized", "{output}"],
+      "sources": ["hybridrsi/tp8.py"],
+      "cwd": ".."
+    }
+  ]
+}

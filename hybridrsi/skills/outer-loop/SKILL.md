@@ -46,3 +46,6 @@ python -m unittest discover -s tests
 2. 阅读 offline.ranking。以最差场景的降幅安排设备验证，标明假设、证据版本和可证伪条件。没有对应实现的算子系数只能作为实验设计。某些未测长度或策略需要先补测。
 3. 资源就绪后从可信计划执行 `python -m hybridrsi optimize PLAN --screen REPORT --engine ENGINE --device-ready`。核对报告的来源和队列，先完成在途任务。只在明确需要辨别小收益时加入 --include-uncertain。检查 decision、calibration 和 feedback，保留失败和留出误差。
 4. 每轮后重新执行 cycle。只有同轮、同条件下测过的基线和候选才能用修正后的比例排序。只有一侧取得实测时，两侧统一用原始仿真，避免把基线变慢误认为新候选优化。
+
+
+多批和长输出按仓库 [MATRIX.md](../../../MATRIX.md) 选择设备计划。保留每槽结束轮次、整批墙钟和原始包摘要。先核对轮数与有效交付，再解释图尾和 TPOT。报告区分测前预测、接受轨迹重放、只用训练轮拟合的提案和留出选择后的误差。保留用户未提供 SLO 时的吞吐与延迟权衡。

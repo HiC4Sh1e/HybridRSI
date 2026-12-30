@@ -70,6 +70,8 @@ def _identity(report, rows):
               "output_tokens", "decode_tokens", "decode_block", "warmup", "reps")
     ranks = ("tokens", "output_digest", "prefix_hit_rate", "input_digest", "timing_scope",
              "input_lengths", "prefix_hits", "checked_tokens", "output_tokens")
+    if any("packet_digest" in row for row in rows.values()):
+        ranks += ("packet_digest",)
     return _digest([[report.get(k) for k in fields],
                     [[key, [r.get(k) for k in ranks]] for key, r in sorted(rows.items())]])
 
