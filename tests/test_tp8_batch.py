@@ -127,6 +127,10 @@ class BatchTP8(TestCase):
         for p in paths:
             spec = json.loads(p.read_text(encoding="utf8"))
             limit = spec["scenario"]["output_tokens"]
+            if spec["scenario"]["matrix"] == "long-512":
+                timeout = spec["scenario"]["hccl_exec_timeout_s"]
+                for task in [spec["baseline"], *spec["candidates"]]:
+                    self.assertEqual(task["env"]["HCCL_EXEC_TIMEOUT"], str(timeout))
             cases = shapes(spec)
             if spec["offline"]["profile"] == "batch":
                 validate_cases(cases, limit)

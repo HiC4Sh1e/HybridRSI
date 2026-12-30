@@ -7,7 +7,8 @@
     "revision": "4a145135-batch-stock-vs-flow-wire-v19",
     "timing": "post_first_delivery",
     "output_tokens": 32768,
-    "matrix": "long-512"
+    "matrix": "long-512",
+    "hccl_exec_timeout_s": 600
   },
   "pairs": 3,
   "timeout_s": 1800,
@@ -36,6 +37,7 @@
     "cmd": ["{python}", "hybridrsi/tp8_batch.py", "stock", "{output}"],
     "sources": ["hybridrsi/tp8.py", "hybridrsi/tp8_batch.py"],
     "cwd": "..",
+    "env": {"HCCL_EXEC_TIMEOUT": "600"},
     "require_graph": true
   },
   "candidates": [
@@ -47,6 +49,7 @@
       "cmd": ["{python}", "hybridrsi/tp8_batch.py", "tuned", "{output}"],
       "sources": ["hybridrsi/tp8.py", "hybridrsi/tp8_batch.py"],
       "cwd": "..",
+      "env": {"HCCL_EXEC_TIMEOUT": "600"},
       "require_graph": true,
       "hypothesis": "固定工作量和投机轨迹，在相同分页池上对比双路 MoE、Attention 重叠及长序列 V19 索引的组合收益。"
     }

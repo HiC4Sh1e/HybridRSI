@@ -41,6 +41,8 @@ python -m hybridrsi.matrix_report "$PLAN" "$ENGINE" "$SCREEN" "$EVIDENCE" "$EVID
 python -m hybridrsi cycle "$PLAN" --waiting --history "$HISTORY" --engine "$ENGINE"
 ```
 
+512K × B8 长输出计划在两臂显式设置 `HCCL_EXEC_TIMEOUT=600`。一次较短上限的启动在系统前缀阶段报告 507001 与 EI0002。复核时应先检查多卡同步与最早失败的 rank，不能只凭顶层 OutOfMemoryError 判断显存耗尽。调整参数后更新 scenario 并重跑 CPU 筛选，失败的启动不能计入三对样本。超时上限不改变请求预算和验收门槛。
+
 B1 包含预期不触发共享的短序列。需复核回归且排名为 uncertain 时，在 optimize 中加 `--include-uncertain`。该选项不能放行 blocked 或 regression。每组用 AB、BA、AB 三对相互独立的启动。每次先装入缓存，按全输出长度预热一次，再测一次。预热不参与验收和拟合。禁止从旧目录补齐失败的启动。发现错误先保存失败证据，再从修正后的冻结计划复测。
 
 ## 验收与校准
