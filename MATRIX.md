@@ -2,6 +2,8 @@
 
 目标是在同一份 [HybridInfer](https://github.com/HiC4Sh1e/HybridInfer/tree/a45ed0be1944ed73af1a9aa14afacfd1eee8f768) 下，检查前端、筛选方案、测量两臂、校准和重新排序。设备覆盖 DeepSeek-V4.1-Flash-1017、昇腾 950DT 八卡、单请求顺序预填、固定批 T6 解码。通用命令见 [OFFLINE.md](OFFLINE.md)。
 
+本轮[实测报告与交互时间线](reports/tp8-matrix-20261230/README.md)按完成情况逐组列出实测、验收、校准和再筛选结果。
+
 ## 选计划
 
 | 计划 | 输入 | 批量 | 每槽输出，含首 token | 对照 | 候选 |
