@@ -8,7 +8,8 @@
     "timing": "post_first_delivery",
     "output_tokens": 32768,
     "matrix": "long-512",
-    "hccl_exec_timeout_s": 600
+    "hccl_exec_timeout_s": 600,
+    "launcher": "one_container_independent_torchrun"
   },
   "pairs": 3,
   "timeout_s": 1800,
