@@ -1,0 +1,181 @@
+--- a/csrc/a3/mixed.asc
++++ b/csrc/a3/mixed.asc
+@@ -589,6 +589,8 @@
+     asc_sync_pipe(PIPE_ALL);
+     if(seen[0]) return;
+     uint32_t epoch=stamp[0]+1;
++    auto start_tick=asc_get_system_cycle();
++    auto origin=stamp[7];
+     stamp[0]=epoch;
+     asc_sync_pipe(PIPE_ALL);
+     unsigned base=(epoch&1)*64;
+@@ -601,7 +603,13 @@
+         asc_sync_pipe(PIPE_ALL);
+         bool ok=true;
+         for(int d=0;d<8;++d) ok &= seen[d*8]==epoch;
+-        if(ok) return;
++        if(ok) {
++            if(origin && epoch-origin<131072){
++                auto log=(__gm__ int64_t*)(self+144)+(epoch-origin)*4;
++                log[1]=start_tick; log[2]=asc_get_system_cycle(); log[3]=it; log[0]=epoch;
++            }
++            return;
++        }
+     }
+     asc_copy_ub2gm_align(self+136,stamp,32);
+     asc_sync_pipe(PIPE_ALL);
+@@ -885,7 +893,7 @@
+     // Descriptor 40 has no following index layer. Its spare slot is
+     // reserved for the optional lane-zero diagnostic in direct mode.
+     auto trace_addr=cursor?program[40*72+63]:0;
+-    auto trace=(__gm__ int64_t*)(trace_addr&~1ull);
++    auto trace=(__gm__ int64_t*)(trace_addr&~3ull);
+     for(unsigned pc=0;pc<count;++pc){
+     if ASC_IS_AIV { if(trace && !block_idx && !asc_get_sub_block_id()) trace[pc*8+0]=asc_get_system_cycle(); }
+     if(pc||cursor){
+@@ -1142,7 +1150,7 @@
+             }
+         }
+     if ASC_IS_AIV { if(trace && !block_idx && !asc_get_sub_block_id()) trace[pc*8+3]=asc_get_system_cycle(); }
+-        if(pn) project_next(joint,pn,rope,lut,size,qr,kv,wb,q,rot,ring,memory,bank,shape,score,bias,logits,sink&64,index,bt,pv,count==41 && windows[23]?windows:nullptr,ix,nx);
++        if(pn) project_next(joint,pn,rope,lut,size,qr,kv,wb,q,rot,ring,memory,bank,shape,score,bias,logits,sink&64,index,bt,pv,count==41 && windows[23]?windows:nullptr,ix,nx,(trace_addr&2)&&pc<40?trace+568+pc*8:nullptr,(trace_addr&2)&&pc<40?trace+888+pc*12:nullptr);
+     if ASC_IS_AIV { if(trace && !block_idx && !asc_get_sub_block_id()) trace[pc*8+4]=asc_get_system_cycle(); }
+         if(wa){
+             // PV is complete across all heads before Vector reuses its scratch.
+--- a/csrc/a3/index6.asc
++++ b/csrc/a3/index6.asc
+@@ -485,32 +485,41 @@
+ }
+ __aicore__ inline void ix_chain(__gm__ uint64_t* d,__gm__ ag_bf* qr,__gm__ ag_bf* x,
+         __gm__ ag_bf* ring,__gm__ ag_bf* kv,__gm__ ag_bf* memory,
+-        __gm__ float* bank,unsigned pos,unsigned ratio){
++        __gm__ float* bank,unsigned pos,unsigned ratio,__gm__ int64_t* detail=nullptr){
+     unsigned pad=((pos+6)/ratio+127)&~127u;
+     auto q=(__gm__ ag_bf*)d[8],keys=(__gm__ ag_bf*)d[9];
+     auto gain=(__gm__ float*)d[10];
+     auto picks=(__gm__ int*)d[14];
++    if ASC_IS_AIV { if(detail && !block_idx && !asc_get_sub_block_id()) {detail[0]=asc_get_system_cycle();} }
+     if(d[1]){
+         auto scores=(__gm__ ag_bf*)d[12];
+         index_project6_body(qr,(__gm__ ag_bf*)d[0],x,(__gm__ ag_bf*)d[1],(__gm__ ag_bf*)d[2],
+             (__gm__ ag_bf*)d[3],(__gm__ float*)d[4],(__gm__ float*)d[5]+pos*64,
+             (__gm__ float*)d[5]+(pos/ratio)*ratio*64,(__gm__ float*)d[6],(__gm__ float*)d[7],
+             q,keys+(pos/ratio)*128,gain,d[2]?6/ratio:0,ratio);
++    if ASC_IS_AIV { if(detail && !block_idx && !asc_get_sub_block_id()) {detail[1]=asc_get_system_cycle();} }
+         ix_join();
++    if ASC_IS_AIV { if(detail && !block_idx && !asc_get_sub_block_id()) {detail[2]=asc_get_system_cycle();} }
+         if((pos+6)/ratio<=512) return;
+         index_score6_body(q,keys,gain,(__gm__ float*)d[11],scores,pad);
++    if ASC_IS_AIV { if(detail && !block_idx && !asc_get_sub_block_id()) {detail[3]=asc_get_system_cycle();} }
+         if ASC_IS_AIV {
+             ffts_cross_core_sync(PIPE_MTE3,0xa01);
+             wait_flag_dev(10);
++    if ASC_IS_AIV { if(detail && !block_idx && !asc_get_sub_block_id()) {detail[4]=asc_get_system_cycle();} }
+         }
+         index_select6_body(scores,(__gm__ uint16_t*)d[13],picks,pos,ratio,pad,pad>16384?d[15]:0,(__gm__ float*)d[11]);
++    if ASC_IS_AIV { if(detail && !block_idx && !asc_get_sub_block_id()) {detail[5]=asc_get_system_cycle();} }
+         if ASC_IS_AIV {
+             ffts_cross_core_sync(PIPE_MTE3,0xb01);
+             wait_flag_dev(11);
++    if ASC_IS_AIV { if(detail && !block_idx && !asc_get_sub_block_id()) {detail[6]=asc_get_system_cycle();} }
+         }
+     }
+     index_bank6_body(ring,kv,memory,picks,bank,pos,ratio);
++    if ASC_IS_AIV { if(detail && !block_idx && !asc_get_sub_block_id()) {detail[7]=asc_get_system_cycle();} }
+     ix_join();
++    if ASC_IS_AIV { if(detail && !block_idx && !asc_get_sub_block_id()) {detail[8]=asc_get_system_cycle();detail[9]=d[1]?1:0;detail[10]=pad;detail[11]=d[2]?1:0;} }
+ }
+ __global__ __mix__(1,2) void index_chain6(__gm__ uint64_t* d,__gm__ ag_bf* qr,__gm__ ag_bf* x,
+         __gm__ ag_bf* ring,__gm__ ag_bf* kv,__gm__ ag_bf* memory,__gm__ float* bank,unsigned pos,unsigned ratio){
+--- a/csrc/a3/target_mix.asc
++++ b/csrc/a3/target_mix.asc
+@@ -2696,27 +2696,31 @@
+ __aicore__ inline void project_next(__gm__ float* joint,__gm__ float* norm,
+         __gm__ float* rope,__gm__ uint16_t* lut,unsigned size,__gm__ ag_bf* qr,
+         __gm__ ag_bf* kv,__gm__ ag_bf* w,__gm__ float* q,__gm__ ag_bf* rot,__gm__ ag_bf* ring,__gm__ ag_bf* memory,__gm__ float* bank,unsigned shape,__gm__ float* score,__gm__ float* bias,__gm__ float* logits,bool normalize,__gm__ uint32_t* index,__gm__ float* bt,__gm__ float* pv,__gm__ uint64_t* links,
+-        __gm__ uint64_t* ix,__gm__ ag_bf* nx){
++        __gm__ uint64_t* ix,__gm__ ag_bf* nx,__gm__ int64_t* probe,__gm__ int64_t* detail){
+     if ASC_IS_AIC { ffts_cross_core_sync(PIPE_FIX,0x921); }
+     if ASC_IS_AIV {
+         wait_flag_dev(9);
+         ffts_cross_core_sync(PIPE_MTE3,0xa01);
+         wait_flag_dev(10);
++            if ASC_IS_AIV { if(probe && !block_idx && !asc_get_sub_block_id()) probe[0]=asc_get_system_cycle(); }
+         int lane=block_idx*2+asc_get_sub_block_id();
+         if(lane<6) project_row<1280>(joint,norm,rope,lut,size,lane,qr);
+         else if(lane<12) project_row<512>(joint,norm,rope,lut,size,lane-6,kv);
+         ffts_cross_core_sync(PIPE_MTE3,0xb01);
+         wait_flag_dev(11);
++            if ASC_IS_AIV { if(probe && !block_idx && !asc_get_sub_block_id()) probe[1]=asc_get_system_cycle(); }
+     }
+     unsigned end=target_end(shape), ratio=target_ratio(shape);
+     bool indexed=ix && end/ratio>512;
+     if(ix && (indexed || ix[2])){
+         ix_join();
+-        ix_chain(ix,qr,nx,ring,kv,memory,bank,end-6,ratio);
++        ix_chain(ix,qr,nx,ring,kv,memory,bank,end-6,ratio,detail);
+     }
+     if ASC_IS_AIV {
+         int lane=block_idx*2+asc_get_sub_block_id();
++        if(probe && !lane) probe[2]=asc_get_system_cycle();
+         if(links) query_barrier(links,0);
++            if ASC_IS_AIV { if(probe && !block_idx && !asc_get_sub_block_id()) probe[3]=asc_get_system_cycle(); }
+         ffts_cross_core_sync(PIPE_MTE3,0xd21);
+         // Assemble six causal rows while Cube reads WQ_B. Never include
+         // future speculative keys or write beyond the visible prefix.
+@@ -2761,9 +2765,17 @@
+             wait_flag_dev(10);
+             if(links) query_barrier(links,0);
+         }
++        if ASC_IS_AIV { if(probe && !block_idx && !asc_get_sub_block_id()) probe[4]=asc_get_system_cycle(); }
+         inverse_mx<true>(nullptr,rope,rot,nullptr,0,q,bank!=nullptr);
++            if ASC_IS_AIV { if(probe && !block_idx && !asc_get_sub_block_id()) probe[5]=asc_get_system_cycle(); }
+         if(score) score_rows((__gm__ float*)rot,bank,score,shape,bias,logits,normalize,index,bt,pv,links && links[45]>7?links:nullptr);
+     }
++    if ASC_IS_AIV {
++        if(probe && !block_idx && !asc_get_sub_block_id()){
++            probe[6]=ratio;
++            probe[7]=(indexed?1:0)|(links?2:0)|(score?4:0)|(rot?8:0)|(ix?16:0);
++        }
++    }
+ }
+ 
+ // Same rounding as CANN log1p(exp(x)). For 1+exp(x)==1 return exp(x).
+--- a/engine/a3_tp8.py
++++ b/engine/a3_tp8.py
+@@ -138,7 +138,7 @@
+ 
+     def launch_fabric(self,e,i,rows):
+         if not self.inbox:
+-            self.inbox=[torch.zeros(144,dtype=torch.int32).to(d) for d in self.devices]
++            self.inbox=[torch.zeros(144+131072*8,dtype=torch.int32).to(d) for d in self.devices]
+         key=(i,rows)
+         if key not in self.calls:
+             calls=[]
+@@ -298,7 +298,7 @@
+         assert self.remote
+         self.enable_peers()
+         if not self.inbox:
+-            self.inbox=[torch.zeros(144,dtype=torch.int32).to(d) for d in self.devices]
++            self.inbox=[torch.zeros(144+131072*8,dtype=torch.int32).to(d) for d in self.devices]
+         root=self.devices[0]
+         self.packet=torch.empty(6*10276,dtype=torch.int16,device=root)
+         x,idx,wt,self.merged=self.packet.split([30720,144,72,30720])
+@@ -772,7 +772,7 @@
+         if not hasattr(self,'peer_calls'):
+             tp.enable_peers()
+             if not tp.inbox:
+-                tp.inbox=[torch.zeros(144,dtype=torch.int32).to(d) for d in tp.devices]
++                tp.inbox=[torch.zeros(144+131072*8,dtype=torch.int32).to(d) for d in tp.devices]
+             self.source=h.new_empty((1,6,5120),dtype=torch.float32) if native else torch.empty_like(x)
+             self.gathered=self.source.new_empty(6,8,8)
+             devices=bookend_devices("verify")
+@@ -780,7 +780,7 @@
+             if devices[4]!=4:
+                 # Auxiliary workers reach the fence before Target finishes.
+                 # They must not publish epochs into Target's live inbox.
+-                boxes=tp.verify_inbox=[torch.zeros(144,dtype=torch.int32,device=f"npu:{d}") for d in devices]
++                boxes=tp.verify_inbox=[torch.zeros(144+131072*8,dtype=torch.int32,device=f"npu:{d}") for d in devices]
+             ptrs=[self.source.data_ptr(),self.gathered.data_ptr(),int(os.getenv("VERIFY_X_PIPE")=="1")]+[0]*6+[b.data_ptr() for b in boxes]
+             self.verify_links={}
+             self.peer_calls=[]

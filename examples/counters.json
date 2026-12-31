@@ -1,0 +1,10 @@
+{
+  "prefill": {"length": 65536, "matched": 64000, "reused": 63488},
+  "decode": {"batch_size": 1, "committed": 96, "elapsed_ms": 240, "accepted": 64, "drafted": 80},
+  "communication": {"rank_arrivals_us": [12, 15, 33, 18, 13, 14, 16, 13]},
+  "roofline": {
+    "flops": 2000000000, "peak_tflops": 100,
+    "hbm_bytes": 64000000, "hbm_GBps": 1000,
+    "link_bytes": 4000000, "link_GBps": 100
+  }
+}

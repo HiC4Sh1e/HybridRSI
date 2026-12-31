@@ -1,0 +1,10 @@
+{
+  "train": [
+    {"token_ids": [1,2,3,4], "max_new_tokens": 64},
+    {"token_ids": [1,2,3,5], "max_new_tokens": 48}
+  ],
+  "validation": [
+    {"token_ids": [7,5,0,1,6], "max_new_tokens": 80},
+    {"token_ids": [7,5,0,1,6], "max_new_tokens": 32}
+  ]
+}

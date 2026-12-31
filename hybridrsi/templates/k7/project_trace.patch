@@ -1,0 +1,71 @@
+--- a/csrc/a3/mixed.asc
++++ b/csrc/a3/mixed.asc
+@@ -885,7 +885,7 @@
+     // Descriptor 40 has no following index layer. Its spare slot is
+     // reserved for the optional lane-zero diagnostic in direct mode.
+     auto trace_addr=cursor?program[40*72+63]:0;
+-    auto trace=(__gm__ int64_t*)(trace_addr&~1ull);
++    auto trace=(__gm__ int64_t*)(trace_addr&~3ull);
+     for(unsigned pc=0;pc<count;++pc){
+     if ASC_IS_AIV { if(trace && !block_idx && !asc_get_sub_block_id()) trace[pc*8+0]=asc_get_system_cycle(); }
+     if(pc||cursor){
+@@ -1142,7 +1142,7 @@
+             }
+         }
+     if ASC_IS_AIV { if(trace && !block_idx && !asc_get_sub_block_id()) trace[pc*8+3]=asc_get_system_cycle(); }
+-        if(pn) project_next(joint,pn,rope,lut,size,qr,kv,wb,q,rot,ring,memory,bank,shape,score,bias,logits,sink&64,index,bt,pv,count==41 && windows[23]?windows:nullptr,ix,nx);
++        if(pn) project_next(joint,pn,rope,lut,size,qr,kv,wb,q,rot,ring,memory,bank,shape,score,bias,logits,sink&64,index,bt,pv,count==41 && windows[23]?windows:nullptr,ix,nx,(trace_addr&2)?trace+568+pc*8:nullptr);
+     if ASC_IS_AIV { if(trace && !block_idx && !asc_get_sub_block_id()) trace[pc*8+4]=asc_get_system_cycle(); }
+         if(wa){
+             // PV is complete across all heads before Vector reuses its scratch.
+--- a/csrc/a3/target_mix.asc
++++ b/csrc/a3/target_mix.asc
+@@ -2696,17 +2696,19 @@
+ __aicore__ inline void project_next(__gm__ float* joint,__gm__ float* norm,
+         __gm__ float* rope,__gm__ uint16_t* lut,unsigned size,__gm__ ag_bf* qr,
+         __gm__ ag_bf* kv,__gm__ ag_bf* w,__gm__ float* q,__gm__ ag_bf* rot,__gm__ ag_bf* ring,__gm__ ag_bf* memory,__gm__ float* bank,unsigned shape,__gm__ float* score,__gm__ float* bias,__gm__ float* logits,bool normalize,__gm__ uint32_t* index,__gm__ float* bt,__gm__ float* pv,__gm__ uint64_t* links,
+-        __gm__ uint64_t* ix,__gm__ ag_bf* nx){
++        __gm__ uint64_t* ix,__gm__ ag_bf* nx,__gm__ int64_t* probe){
+     if ASC_IS_AIC { ffts_cross_core_sync(PIPE_FIX,0x921); }
+     if ASC_IS_AIV {
+         wait_flag_dev(9);
+         ffts_cross_core_sync(PIPE_MTE3,0xa01);
+         wait_flag_dev(10);
++            if ASC_IS_AIV { if(probe && !block_idx && !asc_get_sub_block_id()) probe[0]=asc_get_system_cycle(); }
+         int lane=block_idx*2+asc_get_sub_block_id();
+         if(lane<6) project_row<1280>(joint,norm,rope,lut,size,lane,qr);
+         else if(lane<12) project_row<512>(joint,norm,rope,lut,size,lane-6,kv);
+         ffts_cross_core_sync(PIPE_MTE3,0xb01);
+         wait_flag_dev(11);
++            if ASC_IS_AIV { if(probe && !block_idx && !asc_get_sub_block_id()) probe[1]=asc_get_system_cycle(); }
+     }
+     unsigned end=target_end(shape), ratio=target_ratio(shape);
+     bool indexed=ix && end/ratio>512;
+@@ -2716,7 +2718,9 @@
+     }
+     if ASC_IS_AIV {
+         int lane=block_idx*2+asc_get_sub_block_id();
++        if(probe && !lane) probe[2]=asc_get_system_cycle();
+         if(links) query_barrier(links,0);
++            if ASC_IS_AIV { if(probe && !block_idx && !asc_get_sub_block_id()) probe[3]=asc_get_system_cycle(); }
+         ffts_cross_core_sync(PIPE_MTE3,0xd21);
+         // Assemble six causal rows while Cube reads WQ_B. Never include
+         // future speculative keys or write beyond the visible prefix.
+@@ -2761,9 +2765,17 @@
+             wait_flag_dev(10);
+             if(links) query_barrier(links,0);
+         }
++        if ASC_IS_AIV { if(probe && !block_idx && !asc_get_sub_block_id()) probe[4]=asc_get_system_cycle(); }
+         inverse_mx<true>(nullptr,rope,rot,nullptr,0,q,bank!=nullptr);
++            if ASC_IS_AIV { if(probe && !block_idx && !asc_get_sub_block_id()) probe[5]=asc_get_system_cycle(); }
+         if(score) score_rows((__gm__ float*)rot,bank,score,shape,bias,logits,normalize,index,bt,pv,links && links[45]>7?links:nullptr);
+     }
++    if ASC_IS_AIV {
++        if(probe && !block_idx && !asc_get_sub_block_id()){
++            probe[6]=ratio;
++            probe[7]=(indexed?1:0)|(links?2:0)|(score?4:0)|(rot?8:0)|(ix?16:0);
++        }
++    }
+ }
+ 
+ // Same rounding as CANN log1p(exp(x)). For 1+exp(x)==1 return exp(x).
